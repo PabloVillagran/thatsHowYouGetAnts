@@ -1,6 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/food_source.gd" id="1_food_source"]
+[ext_resource type="Texture2D" path="res://assets/Food/AppleFull.png" id="2_default_food"]
 
-[node name="FoodSource" type="Polygon2D"]
+[node name="FoodSource" type="Node2D"]
 script = ExtResource("1_food_source")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_default_food")
+texture_filter = 1

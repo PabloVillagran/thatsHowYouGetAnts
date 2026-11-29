@@ -2,30 +2,37 @@ extends Area2D
 
 signal collected
 
-const STAR_OUTER_RADIUS: float = 20.0
-const STAR_INNER_RADIUS: float = 9.0
+const BEE_TEXTURE: Texture2D = preload("res://assets/Powerups/Bee.png")
+const VISUAL_DIAMETER: float = 40.0
+const VISUAL_RADIUS: float = VISUAL_DIAMETER * 0.5
 const LIFETIME_SECONDS: float = 50.0
 const BASE_SCREEN_SIZE: float = 20.0
-const MIN_SCREEN_SIZE: float = 22.0
+const MIN_SCREEN_SIZE: float = 30.0
+const MIN_TOUCH_TARGET_PIXELS: float = 48.0
 const SIZE_FACTOR_PER_ZOOM: float = 0.2
 
 var lifetime_remaining: float = LIFETIME_SECONDS
+var pickup_shape: CircleShape2D
+var pickup_completed: bool = false
 
 
 func _ready() -> void:
 	visible = false
 	input_pickable = true
 	rotation = 0.0
-	var points := _star_points(STAR_OUTER_RADIUS, STAR_INNER_RADIUS)
-	var visual := Polygon2D.new()
+	var visual := Sprite2D.new()
 	visual.name = "Visual"
-	visual.polygon = points
-	visual.color = Color(1.0, 0.88, 0.16, 1.0)
+	visual.texture = BEE_TEXTURE
+	visual.centered = true
+	visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	visual.scale = Vector2.ONE * (VISUAL_DIAMETER / float(maxi(BEE_TEXTURE.get_width(), BEE_TEXTURE.get_height())))
 	visual.z_index = 1
 	add_child(visual)
-	var collision := CollisionPolygon2D.new()
+	var collision := CollisionShape2D.new()
 	collision.name = "PickupArea"
-	collision.polygon = points
+	pickup_shape = CircleShape2D.new()
+	pickup_shape.radius = VISUAL_RADIUS
+	collision.shape = pickup_shape
 	add_child(collision)
 	_add_glitter()
 	input_event.connect(_on_input_event)
@@ -50,20 +57,17 @@ func _update_screen_scale() -> bool:
 	if active_camera == null:
 		return false
 	var camera_zoom := maxf(active_camera.zoom.x, 0.001)
+	var parent_scale := 1.0
+	if get_parent() is Node2D:
+		parent_scale = maxf((get_parent() as Node2D).global_scale.x, 0.001)
 	var screen_size := maxf(MIN_SCREEN_SIZE, BASE_SCREEN_SIZE * pow(SIZE_FACTOR_PER_ZOOM, camera_zoom - 1.0))
-	var world_diameter := STAR_OUTER_RADIUS * 2.0
-	var scale_factor := screen_size / (world_diameter * camera_zoom)
+	var world_diameter := VISUAL_DIAMETER
+	var scale_factor := screen_size / (world_diameter * parent_scale * camera_zoom)
 	scale = Vector2.ONE * scale_factor
+	if pickup_shape != null:
+		var touch_diameter := maxf(MIN_TOUCH_TARGET_PIXELS, screen_size)
+		pickup_shape.radius = touch_diameter / (2.0 * scale_factor * parent_scale * camera_zoom)
 	return true
-
-
-func _star_points(outer_radius: float, inner_radius: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for index in range(10):
-		var angle := -PI * 0.5 + TAU * float(index) / 10.0
-		var radius := outer_radius if index % 2 == 0 else inner_radius
-		points.append(Vector2(cos(angle) * radius, sin(angle) * radius))
-	return points
 
 
 func _add_glitter() -> void:
@@ -74,7 +78,7 @@ func _add_glitter() -> void:
 	glitter.preprocess = 0.8
 	glitter.local_coords = true
 	glitter.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	glitter.emission_sphere_radius = STAR_OUTER_RADIUS
+	glitter.emission_sphere_radius = VISUAL_RADIUS
 	glitter.direction = Vector2.UP
 	glitter.spread = 180.0
 	glitter.gravity = Vector2.ZERO
@@ -95,5 +99,9 @@ func _on_input_event(_viewport: Node, event: InputEvent, _shape_index: int) -> v
 
 
 func _pick_up() -> void:
+	if pickup_completed:
+		return
+	pickup_completed = true
+	input_pickable = false
 	collected.emit()
 	queue_free()

@@ -99,8 +99,8 @@ offset_top = 72.0
 offset_right = -12.0
 offset_bottom = 116.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 28
-text = "Food: 0"
+theme_override_font_sizes/font_size = 22
+text = "Food: 0  |  Proteins: 0"
 horizontal_alignment = 1
 vertical_alignment = 1
 script = ExtResource("3_food")
@@ -257,6 +257,20 @@ size_flags_horizontal = 3
 layout_mode = 2
 script = ExtResource("4_purchase")
 purchase_kind = "warrior"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
+[node name="BuyFarmerButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_purchase")
+purchase_kind = "farmer"
 
 theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)

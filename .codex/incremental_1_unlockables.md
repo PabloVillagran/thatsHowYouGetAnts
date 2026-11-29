@@ -46,8 +46,8 @@ This is the conversationally agreed unlockable plan for the Incremental 1 scene.
 ## 5. Queen Amount
 
 - Unlock requirement: 25 workers.
-- First purchase costs 500 food.
-- Cost multiplier: 1.5 per purchase.
+- First purchase costs 1 protein.
+- Cost multiplier: 5 per purchase.
 - Each purchase adds one queen and makes one additional leader available for ants to follow at once.
 - Maximum: 10 queens total.
 
@@ -70,5 +70,11 @@ This is the conversationally agreed unlockable plan for the Incremental 1 scene.
 
 ## Warrior unlock
 
-- Defenders cost a constant 100 food each and unlock for purchase after the colony has 4 queens. They patrol within 120 pixels of the queen and attack worms; see `.codex/ant_source_behavior_and_plan.md` for their combat, food-drop, and save behavior.
-- Warrior Damage, Warrior Endurance, and Warrior Training are available in both variants after four queens. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
+- Defenders cost a constant 100 food each and unlock for purchase after the colony has 25 workers. They patrol within 120 pixels of the queen and attack intruders; see `.codex/ant_source_behavior_and_plan.md` for their combat, protein-drop, and save behavior.
+- Warrior Damage, Warrior Endurance, and Warrior Training are available in both variants after 25 workers. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
+
+## Farmer ants
+
+- Farmers permanently unlock after the first defender purchase in either variant.
+- First purchase costs 200 food; each purchase increases the next cost by 1.8x.
+- Farmers collect protein drops and carry them to the queen. Worker groups do not collect proteins. Farmers do not expire in Queen Ant 1.

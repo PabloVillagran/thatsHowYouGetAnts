@@ -5,6 +5,7 @@ enum AntType {
 	QUEEN,
 	WORKER,
 	WARRIOR,
+	FARMER,
 }
 
 enum State {
@@ -29,6 +30,7 @@ var has_reached_destination: bool = false
 var scatter_started_this_trip: bool = false
 var gathered_this_trip: bool = false
 var carried_food: int = 0
+var carried_proteins: int = 0
 var is_returning_food: bool = false
 var food_gather_remaining: float = 0.0
 var lifetime_remaining: float = -1.0
@@ -70,6 +72,12 @@ func apply_type_appearance() -> void:
 		AntType.WARRIOR:
 			ant_texture = WARRIOR_TEXTURE
 			display_size = Vector2(4.0, 8.0)
+		AntType.FARMER:
+			ant_texture = WORKER_TEXTURE
+			display_size = Vector2(2.5, 3.75)
+			ant_sprite.modulate = Color(1.25, 1.25, 1.25, 1.0)
+	if ant_type != AntType.FARMER:
+		ant_sprite.modulate = Color.WHITE
 	ant_sprite.texture = ant_texture
 	ant_sprite.centered = true
 	ant_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
