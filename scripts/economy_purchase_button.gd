@@ -1,6 +1,6 @@
 extends Button
 
-@export_enum("worker", "queen", "warrior", "farmer", "warrior_damage", "warrior_endurance", "warrior_training", "queen_production", "carry_capacity", "speed", "food_efficiency", "worker_lifetime", "worker_dig_speed", "food_source_size", "food_source_amount", "gathering_time") var purchase_kind: String = "worker"
+@export_enum("worker", "queen", "warrior", "farmer", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius", "queen_production", "carry_capacity", "speed", "food_efficiency", "worker_lifetime", "food_source_size", "food_source_amount", "gathering_time") var purchase_kind: String = "worker"
 
 var ant_source
 
@@ -42,19 +42,16 @@ func _refresh_state(_unused: int = 0) -> void:
 
 
 func _is_unlocked(incremental: bool) -> bool:
-	if purchase_kind in ["warrior", "warrior_damage", "warrior_endurance", "warrior_training"]:
+	if purchase_kind in ["warrior", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]:
 		return ant_source.worker_ants.size() >= ant_source.DEFENDER_UNLOCK_WORKERS
 	if purchase_kind == "farmer":
 		return GameState.farmer_unlocked
 	if not incremental:
-		if purchase_kind == "worker_dig_speed":
-			return GameState.speed_level > 0
 		return purchase_kind not in ["food_source_size", "food_source_amount", "gathering_time"]
 	match purchase_kind:
 		"worker": return true
 		"carry_capacity": return ant_source.worker_ants.size() >= 10 or GameState.inc1_carry_level > 0
 		"speed": return (ant_source.worker_ants.size() >= 20 and GameState.inc1_carry_level > 0) or GameState.inc1_speed_level > 0
-		"worker_dig_speed": return GameState.inc1_speed_level > 0
 		"food_source_size": return GameState.inc1_carry_level >= 5
 		"queen": return ant_source.worker_ants.size() >= 25 or GameState.inc1_queen_level > 0
 		"food_source_amount": return ant_source.queen_ants.size() >= 2 or GameState.inc1_source_amount_level > 0
@@ -67,6 +64,7 @@ func _at_cap(incremental: bool) -> bool:
 		"warrior_damage": return GameState.warrior_damage_level >= 4
 		"warrior_endurance": return GameState.warrior_endurance_level >= 5
 		"warrior_training": return GameState.warrior_training_level >= 5
+		"warrior_patrol_radius": return GameState.warrior_patrol_radius_level >= ant_source.MAX_PATROL_RADIUS_LEVEL
 	if not incremental:
 		return false
 	match purchase_kind:
@@ -78,13 +76,13 @@ func _at_cap(incremental: bool) -> bool:
 
 
 func _current_cost(incremental: bool) -> int:
-	if purchase_kind == "worker_dig_speed":
-		return maxi(1, GameState.worker_dig_speed_cost)
 	match purchase_kind:
+		"warrior": return ant_source.WARRIOR_COST
 		"farmer": return GameState.farmer_cost
 		"warrior_damage": return GameState.warrior_damage_cost
 		"warrior_endurance": return GameState.warrior_endurance_cost
 		"warrior_training": return GameState.warrior_training_cost
+		"warrior_patrol_radius": return GameState.warrior_patrol_radius_cost
 	if incremental:
 		match purchase_kind:
 			"worker": return GameState.inc1_ant_cost
@@ -116,10 +114,10 @@ func _purchase_label(incremental: bool, cost: int) -> String:
 			"warrior_damage": label = "Warrior Damage +1/attack"
 			"warrior_endurance": label = "Warrior Max Health +2"
 			"warrior_training": label = "Warrior Move Speed +10%"
+			"warrior_patrol_radius": label = "Patrol Radius +20  |  More Intruders"
 			"worker": label = "Workers %s  |  Buy Ant" % _format_quantity(ant_source.worker_ants.size())
 			"queen": label = "Queens %s / 10  |  +1 leader" % _format_quantity(ant_source.queen_ants.size())
 			"carry_capacity": label = "Next Carry +1 food/trip"
-			"worker_dig_speed": label = "Worker Dig Speed +1 step/pass"
 			"speed":
 				var current_speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level))
 				var next_speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level + 1))
@@ -136,9 +134,9 @@ func _purchase_label(incremental: bool, cost: int) -> String:
 			"warrior_damage": label = "Warrior Damage +1/attack"
 			"warrior_endurance": label = "Warrior Max Health +2"
 			"warrior_training": label = "Warrior Move Speed +10%"
+			"warrior_patrol_radius": label = "Patrol Radius +20  |  More Intruders"
 			"queen_production": label = "Queen Spawn Rate +1 level" if ant_source.queen_ant_mode else "Queen Food +1/5s/queen"
 			"worker_lifetime": label = "Worker Lifetime +10s"
-			"worker_dig_speed": label = "Worker Dig Speed +1 step/pass"
 			"carry_capacity": label = "Carry +1 food/trip"
 			"speed": label = "Ant Speed +10%"
 			"food_efficiency": label = "New Source Stockpile +25%"
@@ -153,7 +151,7 @@ func _current_level(incremental: bool) -> int:
 		"warrior_damage": return GameState.warrior_damage_level
 		"warrior_endurance": return GameState.warrior_endurance_level
 		"warrior_training": return GameState.warrior_training_level
-		"worker_dig_speed": return GameState.worker_dig_speed_level
+		"warrior_patrol_radius": return GameState.warrior_patrol_radius_level
 	if incremental:
 		match purchase_kind:
 			"carry_capacity": return GameState.inc1_carry_level

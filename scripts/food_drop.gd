@@ -1,5 +1,7 @@
 extends Polygon2D
 
+const LEAF_TEXTURE: Texture2D = preload("res://assets/Food/Leaf.png")
+
 signal depleted(drop: Node2D)
 signal player_collected(amount: int)
 
@@ -9,6 +11,7 @@ var player_collectible: bool = false
 var pickup_completed: bool = false
 var pickup_area: Area2D
 var pickup_shape: CircleShape2D
+var collectible_kind: String = "drop"
 
 
 func initialize(amount: int, tint: Color = Color(1.0, 0.78, 0.18, 1.0), size: float = 1.0, can_player_collect: bool = false) -> void:
@@ -43,6 +46,19 @@ func initialize_protein(amount: int) -> void:
 	initialize(amount, Color(0.68, 0.35, 0.92, 1.0), 3.0, false)
 	resource_type = "protein"
 	add_to_group("protein_drops")
+
+
+func initialize_leaf(amount: int) -> void:
+	initialize(amount, Color.WHITE, 1.0, true)
+	collectible_kind = "leaf"
+	color = Color(1.0, 1.0, 1.0, 0.0)
+	var leaf_sprite := Sprite2D.new()
+	leaf_sprite.name = "LeafVisual"
+	leaf_sprite.texture = LEAF_TEXTURE
+	leaf_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	leaf_sprite.scale = Vector2.ONE * (12.0 / float(maxi(LEAF_TEXTURE.get_width(), LEAF_TEXTURE.get_height())))
+	leaf_sprite.z_index = 1
+	add_child(leaf_sprite)
 
 
 func _process(_delta: float) -> void:
@@ -85,7 +101,7 @@ func save_state() -> Dictionary:
 	if food_remaining <= 0:
 		return {}
 	return {
-		"kind": "protein" if resource_type == "protein" else "drop",
+		"kind": "protein" if resource_type == "protein" else collectible_kind,
 		"x": position.x,
 		"y": position.y,
 		"food_remaining": food_remaining,
@@ -93,6 +109,7 @@ func save_state() -> Dictionary:
 		"size": scale.x,
 		"player_collectible": player_collectible,
 		"forage_target": is_in_group("food_polygons"),
+		"collectible_kind": collectible_kind,
 	}
 
 

@@ -20,7 +20,6 @@ const WARRIOR_TEXTURE: Texture2D = preload("res://assets/Ants/Warrior.png")
 
 @export var ant_type: AntType = AntType.WORKER
 @export var move_speed: float = 28.0
-@export var can_dig: bool = false
 
 var state: State = State.idle
 var heading: Vector2 = Vector2.RIGHT
@@ -38,12 +37,16 @@ var is_dead: bool = false
 var combat_health: int = 0
 var attack_cooldown: float = 0.0
 var food_source: Node2D
-var route_waypoints: Array[Vector2] = []
-var route_waypoint_index: int = 0
-var route_target: Vector2
-var route_initialized: bool = false
-var route_leader_state: bool = false
-var route_leader_state_initialized: bool = false
+var forage_state: String = "exploring"
+var forage_commitment: float = 0.0
+var forage_decision_remaining: float = 0.0
+var forage_stuck_timer: float = 0.0
+var forage_stuck_check_remaining: float = 0.0
+var forage_last_check_position: Vector2 = Vector2.ZERO
+var forage_explore_remaining: float = 0.0
+var forage_avoid_remaining: float = 0.0
+var forage_return_position: Vector2 = Vector2.ZERO
+var forage_last_trail_cell: Vector2i = Vector2i(-2147483648, -2147483648)
 
 
 func _ready() -> void:
@@ -89,38 +92,16 @@ func set_state(next_state: State) -> void:
 
 
 func set_target(next_target: Vector2) -> void:
-	var ant_source := get_parent()
-	var is_route_leader := ant_source != null and ant_source.has_method("is_worker_group_leader") and bool(ant_source.call("is_worker_group_leader", self))
-	var role_changed := not route_leader_state_initialized or route_leader_state != is_route_leader
-	var should_refresh_route := role_changed or not route_initialized or (is_route_leader and route_target.distance_to(next_target) >= 20.0)
 	target_position = next_target
-	route_leader_state = is_route_leader
-	route_leader_state_initialized = true
-	if should_refresh_route:
-		route_target = next_target
-		route_initialized = true
-		route_waypoints.clear()
-		route_waypoint_index = 0
-		if is_route_leader and ant_source.has_method("route_waypoints_for"):
-			route_waypoints = ant_source.call("route_waypoints_for", self, position, target_position)
 
 
 func move_step(delta: float) -> void:
-	while route_waypoint_index < route_waypoints.size() and position.distance_squared_to(route_waypoints[route_waypoint_index]) <= 1.0:
-		route_waypoint_index += 1
-	var movement_target := target_position
-	if route_waypoint_index < route_waypoints.size():
-		movement_target = route_waypoints[route_waypoint_index]
-	var offset := movement_target - position
+	var offset := target_position - position
 	if offset.length_squared() <= 0.0001:
 		return
 
 	heading = offset.normalized()
-	var speed_multiplier := 1.0
-	var ant_source := get_parent()
-	if ant_source != null and ant_source.has_method("step_speed_multiplier_at"):
-		speed_multiplier = float(ant_source.call("step_speed_multiplier_at", position))
-	position = position.move_toward(movement_target, move_speed * speed_multiplier * delta)
+	position = position.move_toward(target_position, move_speed * delta)
 	rotation = heading.angle() + PI * 0.5
 
 

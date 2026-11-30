@@ -5,7 +5,7 @@ signal collected
 const BEE_TEXTURE: Texture2D = preload("res://assets/Powerups/Bee.png")
 const VISUAL_DIAMETER: float = 40.0
 const VISUAL_RADIUS: float = VISUAL_DIAMETER * 0.5
-const LIFETIME_SECONDS: float = 50.0
+const LIFETIME_SECONDS: float = 15.0
 const BASE_SCREEN_SIZE: float = 20.0
 const MIN_SCREEN_SIZE: float = 30.0
 const MIN_TOUCH_TARGET_PIXELS: float = 48.0
@@ -14,9 +14,13 @@ const SIZE_FACTOR_PER_ZOOM: float = 0.2
 var lifetime_remaining: float = LIFETIME_SECONDS
 var pickup_shape: CircleShape2D
 var pickup_completed: bool = false
+var path_elapsed: float = 0.0
+var path_origin_screen: Vector2 = Vector2.ZERO
+var path_initialized: bool = false
 
 
 func _ready() -> void:
+	add_to_group("super_food_collectibles")
 	visible = false
 	input_pickable = true
 	rotation = 0.0
@@ -37,6 +41,7 @@ func _ready() -> void:
 	_add_glitter()
 	input_event.connect(_on_input_event)
 	if _update_screen_scale():
+		_initialize_screen_path()
 		visible = true
 	else:
 		input_pickable = false
@@ -47,9 +52,33 @@ func _process(delta: float) -> void:
 	if lifetime_remaining <= 0.0:
 		queue_free()
 		return
-	if _update_screen_scale() and not visible:
-		input_pickable = true
-		visible = true
+	if _update_screen_scale():
+		if not path_initialized:
+			_initialize_screen_path()
+		if not visible:
+			input_pickable = true
+			visible = true
+		path_elapsed += delta
+		_update_screen_path()
+
+
+func _initialize_screen_path() -> void:
+	path_origin_screen = get_viewport().get_canvas_transform() * global_position
+	path_initialized = true
+
+
+func _update_screen_path() -> void:
+	if not path_initialized:
+		return
+	var viewport_size := get_viewport_rect().size
+	var margin := MIN_SCREEN_SIZE * 0.5
+	var horizontal_room := maxf(0.0, minf(path_origin_screen.x - margin, viewport_size.x - margin - path_origin_screen.x))
+	var vertical_room := maxf(0.0, minf(path_origin_screen.y - margin, viewport_size.y - margin - path_origin_screen.y))
+	var horizontal_radius := minf(viewport_size.x * 0.2, horizontal_room)
+	var vertical_radius := minf(viewport_size.y * 0.16, vertical_room)
+	var phase := path_elapsed * TAU / 5.0
+	var screen_position := path_origin_screen + Vector2(horizontal_radius * sin(phase), vertical_radius * sin(phase * 2.0))
+	global_position = get_viewport().get_canvas_transform().affine_inverse() * screen_position
 
 
 func _update_screen_scale() -> bool:

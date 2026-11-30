@@ -8,8 +8,10 @@
 [ext_resource type="Script" path="res://scripts/ant_counter.gd" id="6_ant_counter"]
 [ext_resource type="Script" path="res://scripts/return_to_menu_button.gd" id="7_menu_button"]
 [ext_resource type="Script" path="res://scripts/recenter_button.gd" id="8_recenter_button"]
-[ext_resource type="Script" path="res://scripts/step_heatmap_toggle.gd" id="9_heatmap_toggle"]
 [ext_resource type="Script" path="res://scripts/purchase_list_toggle.gd" id="10_purchase_toggle"]
+[ext_resource type="Texture2D" path="res://assets/Backgrounds/BlackSoil.png" id="12_black_soil"]
+[ext_resource type="Shader" path="res://shaders/soil_background.gdshader" id="13_soil_shader"]
+[ext_resource type="Script" path="res://scripts/soil_background.gd" id="14_soil_background"]
 
 [sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
 atlas = ExtResource("11_ui_atlas")
@@ -51,7 +53,25 @@ texture_margin_top = 7.0
 texture_margin_right = 8.0
 texture_margin_bottom = 7.0
 
+[sub_resource type="ShaderMaterial" id="SoilBackgroundMaterial"]
+shader = ExtResource("13_soil_shader")
+shader_parameter/soil_texture = ExtResource("12_black_soil")
+shader_parameter/texture_world_size = 125.4
+
 [node name="Node2D" type="Node2D" unique_id=1883920748]
+
+[node name="SoilBackground" type="CanvasLayer" parent="."]
+layer = -1
+script = ExtResource("14_soil_background")
+
+[node name="SoilTexture" type="ColorRect" parent="SoilBackground"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("SoilBackgroundMaterial")
 
 [node name="AntSource" parent="." unique_id=437055582 instance=ExtResource("1_3mqji")]
 spawn_workers = false
@@ -215,20 +235,6 @@ theme_override_styles/hover = SubResource("GameButtonHover")
 theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
-[node name="WorkerDigSpeedButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
-custom_minimum_size = Vector2(0, 56)
-size_flags_horizontal = 3
-layout_mode = 2
-script = ExtResource("4_economy_button")
-purchase_kind = "worker_dig_speed"
-
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
-texture_filter = 1
-
 [node name="FoodSourceSizeButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
 custom_minimum_size = Vector2(0, 56)
 size_flags_horizontal = 3
@@ -344,6 +350,20 @@ theme_override_styles/hover = SubResource("GameButtonHover")
 theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
+[node name="WarriorPatrolRadiusButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_economy_button")
+purchase_kind = "warrior_patrol_radius"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
 [node name="PurchaseListToggle" type="Button" parent="UI"]
 anchor_left = 0.0
 anchor_right = 1.0
@@ -373,27 +393,6 @@ theme_override_colors/font_color = Color(1, 1, 1, 1)
 modulate = Color(1.12, 1.12, 1.12, 1)
 text = "Recenter Colony"
 script = ExtResource("8_recenter_button")
-
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
-texture_filter = 1
-
-[node name="StepHeatmapToggle" type="Button" parent="UI"]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.0
-anchor_right = 0.5
-anchor_bottom = 0.0
-offset_left = -80.0
-offset_top = 16.0
-offset_right = 80.0
-offset_bottom = 64.0
-grow_horizontal = 2
-text = "Heat Map: Off"
-script = ExtResource("9_heatmap_toggle")
 
 theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)

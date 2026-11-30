@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/GUI/FreeDemo.png" id="11_ui_atlas"]
 
@@ -9,7 +9,6 @@
 [ext_resource type="Script" path="res://scripts/ant_counter.gd" id="6_ant_counter"]
 [ext_resource type="Script" path="res://scripts/return_to_menu_button.gd" id="7_menu_button"]
 [ext_resource type="Script" path="res://scripts/recenter_button.gd" id="8_recenter_button"]
-[ext_resource type="Script" path="res://scripts/step_heatmap_toggle.gd" id="9_heatmap_toggle"]
 [ext_resource type="Script" path="res://scripts/purchase_list_toggle.gd" id="10_purchase_toggle"]
 
 [sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
@@ -209,20 +208,6 @@ theme_override_styles/hover = SubResource("GameButtonHover")
 theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
-[node name="WorkerDigSpeedButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
-custom_minimum_size = Vector2(0, 56)
-size_flags_horizontal = 3
-layout_mode = 2
-script = ExtResource("4_purchase")
-purchase_kind = "worker_dig_speed"
-
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
-texture_filter = 1
-
 [node name="FoodEfficiencyButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
 custom_minimum_size = Vector2(0, 56)
 size_flags_horizontal = 3
@@ -321,6 +306,20 @@ theme_override_styles/hover = SubResource("GameButtonHover")
 theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
+[node name="WarriorPatrolRadiusButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_purchase")
+purchase_kind = "warrior_patrol_radius"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
 [node name="PurchaseListToggle" type="Button" parent="UI"]
 anchor_left = 0.0
 anchor_right = 1.0
@@ -351,27 +350,6 @@ theme_override_colors/font_color = Color(1, 1, 1, 1)
 modulate = Color(1.12, 1.12, 1.12, 1)
 text = "Recenter Colony"
 script = ExtResource("8_recenter_button")
-
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
-texture_filter = 1
-
-[node name="StepHeatmapToggle" type="Button" parent="UI"]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.0
-anchor_right = 0.5
-anchor_bottom = 0.0
-offset_left = -80.0
-offset_top = 16.0
-offset_right = 80.0
-offset_bottom = 64.0
-grow_horizontal = 2
-text = "Heat Map: Off"
-script = ExtResource("9_heatmap_toggle")
 
 theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)

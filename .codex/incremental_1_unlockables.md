@@ -70,8 +70,8 @@ This is the conversationally agreed unlockable plan for the Incremental 1 scene.
 
 ## Warrior unlock
 
-- Defenders cost a constant 100 food each and unlock for purchase after the colony has 25 workers. They patrol within 120 pixels of the queen and attack intruders; see `.codex/ant_source_behavior_and_plan.md` for their combat, protein-drop, and save behavior.
-- Warrior Damage, Warrior Endurance, and Warrior Training are available in both variants after 25 workers. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
+- Defenders cost a constant 100 food each and unlock for purchase after the colony has 25 workers. Their patrol radius starts at 120 world units and constrains only warriors; queens, workers, farmers, and food-source placement are not bounded by it. Worker exploration can take workers outside that radius. Intruder travel distance and simultaneous intruder count grow with the radius.
+- Warrior Damage, Warrior Endurance, Warrior Training, and Patrol Radius are available in both variants after 25 workers. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
 
 ## Farmer ants
 

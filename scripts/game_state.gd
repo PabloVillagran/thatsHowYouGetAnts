@@ -14,8 +14,9 @@ const MAX_PURCHASE_COST: int = 2000000000
 const WARRIOR_DAMAGE_START_COST: int = 250
 const WARRIOR_ENDURANCE_START_COST: int = 400
 const WARRIOR_TRAINING_START_COST: int = 600
-const WORKER_DIG_SPEED_START_COST: int = 300
+const WARRIOR_PATROL_RADIUS_START_COST: int = 800
 const SAVE_PATH: String = "user://game_state.json"
+const SAVE_TEMP_PATH: String = "user://game_state.json.tmp"
 const AUTOSAVE_INTERVAL: float = 10.0
 const MAX_OFFLINE_SECONDS: float = 86400.0
 
@@ -39,9 +40,11 @@ var farmer_unlocked: bool = false
 var warrior_damage_level: int = 0
 var warrior_endurance_level: int = 0
 var warrior_training_level: int = 0
+var warrior_patrol_radius_level: int = 0
 var warrior_damage_cost: int = WARRIOR_DAMAGE_START_COST
 var warrior_endurance_cost: int = WARRIOR_ENDURANCE_START_COST
 var warrior_training_cost: int = WARRIOR_TRAINING_START_COST
+var warrior_patrol_radius_cost: int = WARRIOR_PATROL_RADIUS_START_COST
 var worker_cost: int = WORKER_START_COST
 var farmer_cost: int = FARMER_START_COST
 var queen_cost: int = QUEEN_START_COST
@@ -57,8 +60,6 @@ var speed_cost: int = UPGRADE_START_COST
 var food_efficiency_cost: int = UPGRADE_START_COST
 var worker_lifetime_level: int = 0
 var worker_lifetime_cost: int = UPGRADE_START_COST
-var worker_dig_speed_level: int = 0
-var worker_dig_speed_cost: int = WORKER_DIG_SPEED_START_COST
 const INC1_ANT_START_COST: int = 10
 const INC1_CARRY_START_COST: int = 100
 const INC1_SPEED_START_COST: int = 250
@@ -88,12 +89,11 @@ var saved_farmer_amount: int = 0
 var saved_farmer_carries: Array = []
 var saved_warrior_amount: int = 0
 var saved_warrior_health: Array = []
-var saved_step_counts: Dictionary = {}
-var saved_step_grid_colliders: Dictionary = {}
-var saved_worker_paint_trail: Dictionary = {}
-var saved_worker_paint_trail_format: int = 0
+var saved_queen_health: Array = []
 var saved_worker_lifetimes: Array = []
 var saved_food_sources: Array = []
+var saved_ant_positions: Dictionary = {}
+var saved_scent_fields: Dictionary = {}
 var saved_snapshot_mode: bool = false
 var update_time: int = 0
 var autosave_elapsed: float = 0.0
@@ -167,7 +167,7 @@ func _cost_after_purchases(start_cost: int, multiplier: float, purchases: int) -
 	return cost
 
 
-func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, farmer_carries: Array, warrior_health: Array = [], step_counts: Dictionary = {}, step_grid_colliders: Dictionary = {}, worker_paint_trail: Dictionary = {}, worker_paint_trail_format: int = 3, worker_lifetimes: Array = [], food_sources: Array = []) -> void:
+func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, farmer_carries: Array, warrior_health: Array = [], worker_lifetimes: Array = [], food_sources: Array = [], ant_positions: Dictionary = {}, scent_fields: Dictionary = {}, queen_health: Array = []) -> void:
 	queen_count = queen_amount
 	worker_count = worker_amount
 	warrior_count = warrior_amount
@@ -176,6 +176,7 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 	var state := {
 		"update_time": int(Time.get_unix_time_from_system()),
 		"queen_ant_mode": queen_ant_mode_active,
+		"queen_food_elapsed": queen_food_elapsed,
 		"food_amount": food_amount,
 		"proteins": proteins,
 		"queen_amount": queen_amount,
@@ -185,15 +186,15 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"farmer_unlocked": farmer_unlocked,
 		"farmer_carries": farmer_carries,
 		"warrior_health": warrior_health,
-		"step_counts": step_counts,
-		"step_grid_colliders": step_grid_colliders,
-		"worker_paint_trail": worker_paint_trail,
-		"worker_paint_trail_format": worker_paint_trail_format,
+		"queen_health": queen_health,
 		"worker_lifetimes": worker_lifetimes,
 		"food_sources": food_sources,
+		"ant_positions": ant_positions,
+		"scent_fields": scent_fields,
 		"warrior_damage_level": warrior_damage_level,
 		"warrior_endurance_level": warrior_endurance_level,
 		"warrior_training_level": warrior_training_level,
+		"warrior_patrol_radius_level": warrior_patrol_radius_level,
 		"worker_cost": worker_cost,
 		"farmer_cost": farmer_cost,
 		"queen_cost": queen_cost,
@@ -208,8 +209,6 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"food_efficiency_cost": food_efficiency_cost,
 		"worker_lifetime_level": worker_lifetime_level,
 		"worker_lifetime_cost": worker_lifetime_cost,
-		"worker_dig_speed_level": worker_dig_speed_level,
-		"worker_dig_speed_cost": worker_dig_speed_cost,
 		"inc1_ant_cost": inc1_ant_cost,
 		"inc1_queen_cost": inc1_queen_cost,
 		"inc1_carry_cost": inc1_carry_cost,
@@ -226,38 +225,74 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"inc1_source_amount_level": inc1_source_amount_level,
 		"inc1_gathering_time_level": inc1_gathering_time_level,
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(SAVE_TEMP_PATH, FileAccess.WRITE)
 	if file == null:
 		push_error("Could not save game state: %s" % error_string(FileAccess.get_open_error()))
 		return
 	file.store_string(JSON.stringify(state))
+	file.flush()
+	file.close()
+	var temp_path := ProjectSettings.globalize_path(SAVE_TEMP_PATH)
+	var save_path := ProjectSettings.globalize_path(SAVE_PATH)
+	var backup_path := save_path + ".bak"
+	var had_previous_save := FileAccess.file_exists(SAVE_PATH)
+	if had_previous_save:
+		if FileAccess.file_exists(SAVE_PATH + ".bak"):
+			var stale_backup_error := DirAccess.remove_absolute(backup_path)
+			if stale_backup_error != OK:
+				push_error("Could not clear previous game-state backup: %s" % error_string(stale_backup_error))
+				return
+		var backup_error := DirAccess.rename_absolute(save_path, backup_path)
+		if backup_error != OK:
+			push_error("Could not preserve previous game state: %s" % error_string(backup_error))
+			return
+	var replace_error := DirAccess.rename_absolute(temp_path, save_path)
+	if replace_error != OK:
+		if had_previous_save:
+			DirAccess.rename_absolute(backup_path, save_path)
+		push_error("Could not replace saved game state: %s" % error_string(replace_error))
+		return
+	if had_previous_save:
+		DirAccess.remove_absolute(backup_path)
 	update_time = state["update_time"]
 	saved_queen_amount = queen_amount
 	saved_worker_amount = worker_amount
 	saved_warrior_amount = warrior_amount
 	saved_farmer_amount = farmer_amount
 	saved_warrior_health = warrior_health
-	saved_step_counts = step_counts.duplicate(true)
-	saved_step_grid_colliders = step_grid_colliders.duplicate(true)
-	saved_worker_paint_trail = worker_paint_trail.duplicate(true)
-	saved_worker_paint_trail_format = worker_paint_trail_format
+	saved_queen_health = queen_health.duplicate(true)
 	saved_worker_lifetimes = worker_lifetimes.duplicate(true)
 	saved_food_sources = food_sources.duplicate(true)
+	saved_ant_positions = ant_positions.duplicate(true)
+	saved_scent_fields = scent_fields.duplicate(true)
 	saved_snapshot_mode = queen_ant_mode_active
 	has_saved_game = true
 
 
 func _load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var load_path := SAVE_PATH
+	if not FileAccess.file_exists(load_path) and FileAccess.file_exists(SAVE_PATH + ".bak"):
+		load_path = SAVE_PATH + ".bak"
+	if not FileAccess.file_exists(load_path):
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(load_path, FileAccess.READ)
 	if file == null:
 		push_error("Could not load game state: %s" % error_string(FileAccess.get_open_error()))
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if not parsed is Dictionary:
-		push_warning("Saved game state is invalid; starting a new game.")
-		return
+		var backup_path := SAVE_PATH + ".bak"
+		if load_path == backup_path or not FileAccess.file_exists(backup_path):
+			push_warning("Saved game state is invalid; starting a new game.")
+			return
+		file = FileAccess.open(backup_path, FileAccess.READ)
+		if file == null:
+			push_warning("Saved game state is invalid; starting a new game.")
+			return
+		parsed = JSON.parse_string(file.get_as_text())
+		if not parsed is Dictionary:
+			push_warning("Saved game state and backup are invalid; starting a new game.")
+			return
 	var state: Dictionary = parsed
 	food_amount = maxi(0, int(state.get("food_amount", 0)))
 	proteins = maxi(0, int(state.get("proteins", 0)))
@@ -265,8 +300,10 @@ func _load_game() -> void:
 	update_time = int(state.get("update_time", now))
 	var saved_queen_ant_mode := bool(state.get("queen_ant_mode", false))
 	queen_ant_mode_active = saved_queen_ant_mode
-	# A playable colony always needs at least its starting queen.
-	saved_queen_amount = maxi(1, int(state.get("queen_amount", 1)))
+	queen_food_elapsed = clampf(float(state.get("queen_food_elapsed", 0.0)), 0.0, QUEEN_FOOD_INTERVAL)
+	# A colony can lose every queen to intruders; keep zero saved so purchases
+	# remain locked until the player buys a replacement queen.
+	saved_queen_amount = maxi(0, int(state.get("queen_amount", 1)))
 	saved_worker_amount = maxi(0, int(state.get("worker_amount", 0)))
 	saved_warrior_amount = maxi(0, int(state.get("warrior_amount", 0)))
 	saved_farmer_amount = maxi(0, int(state.get("farmer_amount", 0)))
@@ -275,19 +312,19 @@ func _load_game() -> void:
 	warrior_damage_level = clampi(int(state.get("warrior_damage_level", 0)), 0, 4)
 	warrior_endurance_level = clampi(int(state.get("warrior_endurance_level", 0)), 0, 5)
 	warrior_training_level = clampi(int(state.get("warrior_training_level", 0)), 0, 5)
+	warrior_patrol_radius_level = clampi(int(state.get("warrior_patrol_radius_level", 0)), 0, 10)
 	var health: Variant = state.get("warrior_health", [])
 	saved_warrior_health = health if health is Array else []
-	var saved_steps: Variant = state.get("step_counts", {})
-	saved_step_counts = saved_steps if saved_steps is Dictionary else {}
-	var saved_colliders: Variant = state.get("step_grid_colliders", {})
-	saved_step_grid_colliders = saved_colliders if saved_colliders is Dictionary else {}
-	var saved_trail: Variant = state.get("worker_paint_trail", {})
-	saved_worker_paint_trail = saved_trail if saved_trail is Dictionary else {}
-	saved_worker_paint_trail_format = maxi(0, int(state.get("worker_paint_trail_format", 0)))
+	var queen_health: Variant = state.get("queen_health", [])
+	saved_queen_health = queen_health if queen_health is Array else []
 	var saved_lifetimes: Variant = state.get("worker_lifetimes", [])
 	saved_worker_lifetimes = saved_lifetimes if saved_lifetimes is Array else []
 	var saved_sources: Variant = state.get("food_sources", [])
 	saved_food_sources = saved_sources if saved_sources is Array else []
+	var positions: Variant = state.get("ant_positions", {})
+	saved_ant_positions = positions if positions is Dictionary else {}
+	var scents: Variant = state.get("scent_fields", {})
+	saved_scent_fields = scents if scents is Dictionary else {}
 	saved_snapshot_mode = saved_queen_ant_mode
 	queen_count = saved_queen_amount
 	worker_count = saved_worker_amount
@@ -308,8 +345,6 @@ func _load_game() -> void:
 	food_efficiency_cost = maxi(1, int(state.get("food_efficiency_cost", UPGRADE_START_COST)))
 	worker_lifetime_level = maxi(0, int(state.get("worker_lifetime_level", 0)))
 	worker_lifetime_cost = maxi(1, int(state.get("worker_lifetime_cost", UPGRADE_START_COST)))
-	worker_dig_speed_level = maxi(0, int(state.get("worker_dig_speed_level", 0)))
-	worker_dig_speed_cost = maxi(1, int(state.get("worker_dig_speed_cost", WORKER_DIG_SPEED_START_COST)))
 	inc1_ant_cost = maxi(1, int(state.get("inc1_ant_cost", INC1_ANT_START_COST)))
 	inc1_queen_cost = maxi(1, int(state.get("inc1_queen_cost", INC1_QUEEN_START_COST)))
 	inc1_carry_cost = maxi(1, int(state.get("inc1_carry_cost", INC1_CARRY_START_COST)))
@@ -332,12 +367,12 @@ func _load_game() -> void:
 	warrior_damage_cost = _cost_after_purchases(WARRIOR_DAMAGE_START_COST, 1.5, warrior_damage_level)
 	warrior_endurance_cost = _cost_after_purchases(WARRIOR_ENDURANCE_START_COST, 1.6, warrior_endurance_level)
 	warrior_training_cost = _cost_after_purchases(WARRIOR_TRAINING_START_COST, 1.7, warrior_training_level)
+	warrior_patrol_radius_cost = _cost_after_purchases(WARRIOR_PATROL_RADIUS_START_COST, 1.7, warrior_patrol_radius_level)
 	queen_production_cost = _cost_after_purchases(UPGRADE_START_COST, 1.3, queen_production_level)
 	food_efficiency_cost = _cost_after_purchases(UPGRADE_START_COST, 1.3, food_efficiency_level)
 	carry_capacity_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, carry_capacity_level)
 	speed_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, speed_level)
 	worker_lifetime_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, worker_lifetime_level)
-	worker_dig_speed_cost = _cost_after_purchases(WORKER_DIG_SPEED_START_COST, 1.5, worker_dig_speed_level)
 	inc1_queen_cost = _cost_after_purchases(INC1_QUEEN_START_COST, 1.5, inc1_queen_level)
 	inc1_carry_cost = _cost_after_purchases(INC1_CARRY_START_COST, 1.35, inc1_carry_level)
 	inc1_speed_cost = _cost_after_purchases(INC1_SPEED_START_COST, 1.35, inc1_speed_level)
@@ -346,23 +381,26 @@ func _load_game() -> void:
 	inc1_gathering_time_cost = _cost_after_purchases(INC1_GATHERING_TIME_START_COST, 1.4, inc1_gathering_time_level)
 	has_saved_game = true
 	var offline_seconds := clampf(float(now - update_time), 0.0, MAX_OFFLINE_SECONDS)
-	if not saved_queen_ant_mode and offline_seconds >= QUEEN_FOOD_INTERVAL:
-		var production_ticks := floori(offline_seconds / QUEEN_FOOD_INTERVAL)
+	if not saved_queen_ant_mode and queen_food_elapsed + offline_seconds >= QUEEN_FOOD_INTERVAL:
+		var total_production_seconds := queen_food_elapsed + offline_seconds
+		var production_ticks := floori(total_production_seconds / QUEEN_FOOD_INTERVAL)
 		var offline_food := production_ticks * saved_queen_amount * (1 + queen_production_level)
+		queen_food_elapsed = fmod(total_production_seconds, QUEEN_FOOD_INTERVAL)
 		if offline_food > 0:
 			add_food(offline_food)
 			# Persist the credited amount and a fresh timestamp immediately so
 			# reopening the app cannot credit the same offline interval again.
-			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_farmer_carries, saved_warrior_health, saved_step_counts, saved_step_grid_colliders, saved_worker_paint_trail, saved_worker_paint_trail_format, saved_worker_lifetimes, saved_food_sources)
+			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_farmer_carries, saved_warrior_health, saved_worker_lifetimes, saved_food_sources, saved_ant_positions, saved_scent_fields, saved_queen_health)
 	economy_changed.emit()
 
 
 func reset_game() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		var remove_error := DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
-		if remove_error != OK:
-			push_error("Could not remove saved game: %s" % error_string(remove_error))
-			return
+	for user_path in [SAVE_PATH, SAVE_PATH + ".bak", SAVE_TEMP_PATH]:
+		if FileAccess.file_exists(user_path):
+			var remove_error := DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
+			if remove_error != OK:
+				push_error("Could not remove saved game file %s: %s" % [user_path, error_string(remove_error)])
+				return
 
 	food_amount = STARTING_FOOD
 	proteins = 0
@@ -379,9 +417,11 @@ func reset_game() -> void:
 	warrior_damage_level = 0
 	warrior_endurance_level = 0
 	warrior_training_level = 0
+	warrior_patrol_radius_level = 0
 	warrior_damage_cost = WARRIOR_DAMAGE_START_COST
 	warrior_endurance_cost = WARRIOR_ENDURANCE_START_COST
 	warrior_training_cost = WARRIOR_TRAINING_START_COST
+	warrior_patrol_radius_cost = WARRIOR_PATROL_RADIUS_START_COST
 	worker_cost = WORKER_START_COST
 	farmer_cost = FARMER_START_COST
 	queen_cost = QUEEN_START_COST
@@ -396,8 +436,6 @@ func reset_game() -> void:
 	food_efficiency_cost = UPGRADE_START_COST
 	worker_lifetime_level = 0
 	worker_lifetime_cost = UPGRADE_START_COST
-	worker_dig_speed_level = 0
-	worker_dig_speed_cost = WORKER_DIG_SPEED_START_COST
 	inc1_ant_cost = INC1_ANT_START_COST
 	inc1_queen_cost = INC1_QUEEN_START_COST
 	inc1_carry_cost = INC1_CARRY_START_COST
@@ -420,12 +458,11 @@ func reset_game() -> void:
 	saved_farmer_carries = []
 	saved_warrior_amount = 0
 	saved_warrior_health = []
-	saved_step_counts = {}
-	saved_step_grid_colliders = {}
-	saved_worker_paint_trail = {}
-	saved_worker_paint_trail_format = 0
+	saved_queen_health = []
 	saved_worker_lifetimes = []
 	saved_food_sources = []
+	saved_ant_positions = {}
+	saved_scent_fields = {}
 	saved_snapshot_mode = false
 	update_time = 0
 	autosave_elapsed = 0.0

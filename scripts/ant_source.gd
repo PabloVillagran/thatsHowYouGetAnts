@@ -6,11 +6,11 @@ const ANT_SCENE: PackedScene = preload("res://scenes/ant.tscn")
 const FOOD_SOURCE_SCENE: PackedScene = preload("res://scenes/food_source.tscn")
 const FOOD_DROP_SCENE: PackedScene = preload("res://scenes/food_drop.tscn")
 const SUPER_FOOD_SCENE: PackedScene = preload("res://scenes/super_food.tscn")
+const TWIG_COLLECTIBLE_SCENE: PackedScene = preload("res://scenes/twig_collectible.tscn")
+const WORKER_DUST_POOL_SCRIPT: Script = preload("res://scripts/worker_dust_pool.gd")
 const BEETLE_TEXTURE: Texture2D = preload("res://assets/Intruders/Beetle.png")
 const LADYBUG_TEXTURE: Texture2D = preload("res://assets/Intruders/Ladybug.png")
 const WORM_TEXTURE: Texture2D = preload("res://assets/Intruders/Worm.png")
-const STEP_HEATMAP_OVERLAY_SCRIPT = preload("res://scripts/step_heatmap_overlay.gd")
-const WORKER_TRAIL_Z_INDEX: int = -4096
 const QUEEN_Z_INDEX: int = 2
 const WARRIOR_Z_INDEX: int = 3
 const WORKER_Z_INDEX: int = 4
@@ -18,23 +18,39 @@ const SUPER_FOOD_DROP_CHANCE_OUT_OF: int = 10
 const SUPER_FOOD_DROP_CHANCE_IN: int = 1
 const SUPER_FOOD_SPEED_MULTIPLIER: float = 2.0
 const SUPER_FOOD_SPEED_DURATION: float = 10.0
+const LEAFS_PER_TWIG: int = 12
+const FOOD_PER_LEAF: int = 2
+const MAX_FIELD_TWIGS: int = 2
+const TWIG_DROP_CHANCE_OUT_OF: int = 10
+const TWIG_DROP_CHANCE_IN: int = 1
 const QUEEN_COUNT: int = 1
 const WORKER_COUNT: int = 10
 const WARRIOR_COUNT: int = 3
 const ARRIVAL_TOLERANCE: float = 2.0
 const QUEEN_DROP_HALF_SIZE: float = 5.0
 const STOCKPILE_SLOT_SPACING: float = 3.0
+const FOOD_TRAIL_FADE_RATE: float = 0.025
+const ROUTE_SCENT_FADE_RATE: float = 0.06
+const TRAIL_CELL_SIZE: float = 8.0
+const WORKER_SENSE_RADIUS: float = 120.0
+const WORKER_DANGER_RADIUS: float = 22.0
+const WORKER_STUCK_TIMEOUT: float = 2.5
+const ANT_MOVE_DIRECTIONS: Array[Vector2] = [Vector2.RIGHT, Vector2(0.7071, 0.7071), Vector2.DOWN, Vector2(-0.7071, 0.7071), Vector2.LEFT, Vector2(-0.7071, -0.7071), Vector2.UP, Vector2(0.7071, -0.7071)]
 const QUEEN_SPAWN_POSITION: Vector2 = Vector2(0.0, -32.0)
 const FOLLOW_DISTANCE: float = 6.0
 const MAX_WORKERS_PER_CLUSTER: int = 10
-const COLONY_RADIUS: float = 120.0
+const BASE_PATROL_RADIUS: float = 120.0
+const QUEEN_RANGE_OVERLAP: float = 0.10
+const PATROL_RADIUS_PER_LEVEL: float = 20.0
+const MAX_PATROL_RADIUS_LEVEL: int = 10
 const WARRIOR_COST: int = 100
 const WARRIOR_HEALTH: int = 10
+const QUEEN_HEALTH: int = 20
 const WARRIOR_DAMAGE: int = 4
 const WARRIOR_HEALTH_PER_ENDURANCE_LEVEL: int = 2
 const ATTACK_RANGE: float = 5.0
 const ATTACK_INTERVAL: float = 1.0
-const WARRIOR_POST_WANDER_RADIUS: float = 3.0
+const QUEEN_ATTACK_RANGE: float = 6.0
 const WORM_HEALTH: int = 24
 const WORM_SPEED: float = 12.0
 const WORM_SPAWN_MARGIN: float = 10.0
@@ -44,14 +60,6 @@ const WORM_FLIP_INTERVAL_MAX: float = 0.25
 const INTRUDER_LENGTH: float = 18.0
 const INTRUDER_DROP_PROTEINS: int = 1
 const DEFENDER_UNLOCK_WORKERS: int = 25
-const STEP_GRID_SPACING: float = 15.0
-const STEP_GRID_ROW_HEIGHT: float = 12.990381
-const STEP_GRID_STEP_RADIUS: float = 7.0
-const WARRIOR_DEFENSE_RADIUS: float = STEP_GRID_STEP_RADIUS + ATTACK_RANGE
-const STEP_GRID_MAX_COUNT: int = 100
-const SATURATED_POINT_FOOD_CLEARANCE: float = 2.0
-const FOOD_SOURCE_POSITION_ATTEMPTS: int = 200
-const STEP_GRID_NEIGHBORS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 
 @export var ant_speed: float = 19.6
 @export var spawn_workers: bool = false
@@ -61,33 +69,29 @@ const STEP_GRID_NEIGHBORS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), V
 @export_range(0, 20, 1) var active_food_source_count: int = 3
 @export_range(1, 100, 1) var food_per_ant_per_trip: int = 1
 @export_range(1.0, 20.0, 0.5) var food_gather_pause_duration: float = 5.0
-@export var debug_step_heatmap: bool = false
 
 @onready var food_sources_container: Node2D = $FoodSources
 
 var queen_ants: Array[AntParticle] = []
 var worker_ants: Array[AntParticle] = []
 var worker_groups: Array = []
+var worker_spatial_grid: Dictionary = {}
+var worker_target_counts: Dictionary = {}
+var food_trails: Dictionary = {}
+var food_route_trails: Dictionary = {}
+var home_route_trails: Dictionary = {}
+var danger_route_trails: Dictionary = {}
+var exploration_visits: Dictionary = {}
 var warrior_ants: Array[AntParticle] = []
 var farmer_ants: Array[AntParticle] = []
-var warrior_post_positions: Dictionary = {}
 var random := RandomNumberGenerator.new()
 var queen_spawn_elapsed: float = 0.0
-var worm: Node2D
-var worm_sprite: Sprite2D
-var worm_health: int = 0
+var intruders: Array[Dictionary] = []
 var worm_spawn_remaining: float = 0.0
-var worm_flip_remaining: float = 0.0
-var worm_travel_direction: Vector2 = Vector2.ZERO
-var worm_exit_position: Vector2 = Vector2.ZERO
+var patrol_boundary: Polygon2D
 var super_food_speed_remaining: float = 0.0
-var step_counts: Dictionary = {}
-var step_grid_colliders: Dictionary = {}
-var step_grid_points: Dictionary = {}
-var ant_previous_positions: Dictionary = {}
-var ant_active_step_points: Dictionary = {}
-var step_heatmap_overlay: StepHeatmapOverlay
-var worker_trail_overlay: StepHeatmapOverlay
+var worker_dust_pool: Node2D
+var worker_dust_last_positions: Dictionary = {}
 
 
 func _ready() -> void:
@@ -96,29 +100,17 @@ func _ready() -> void:
 	# The camera frames the viewport center in both game scenes. Keep the
 	# shared spawn origin there regardless of how the scene was entered.
 	position = get_viewport_rect().size * 0.5
-	step_heatmap_overlay = STEP_HEATMAP_OVERLAY_SCRIPT.new() as StepHeatmapOverlay
-	step_heatmap_overlay.name = "StepHeatmapOverlay"
-	step_heatmap_overlay.z_as_relative = false
-	step_heatmap_overlay.z_index = 4096
-	step_heatmap_overlay.draw_paint_trail = false
-	add_child(step_heatmap_overlay)
-	worker_trail_overlay = STEP_HEATMAP_OVERLAY_SCRIPT.new() as StepHeatmapOverlay
-	worker_trail_overlay.name = "WorkerTrailOverlay"
-	worker_trail_overlay.z_as_relative = false
-	worker_trail_overlay.z_index = WORKER_TRAIL_Z_INDEX
-	worker_trail_overlay.draw_step_heatmap = false
-	add_child(worker_trail_overlay)
-	if GameState.has_saved_game:
-		worker_trail_overlay.load_paint_state(GameState.saved_worker_paint_trail, GameState.saved_worker_paint_trail_format)
-	_draw_colony_boundary()
-	_schedule_worm()
+	_draw_patrol_radius()
+	_schedule_intruder()
 	_spawn_colonies()
-	_initialize_step_grid()
-	for warrior in warrior_ants:
-		_choose_warrior_destination(warrior)
 	_spawn_initial_food_sources()
-	for group_state in worker_groups:
-		_start_worker_group_foraging(group_state)
+	if GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode:
+		_restore_scent_fields(GameState.saved_scent_fields)
+	worker_dust_pool = Node2D.new()
+	worker_dust_pool.set_script(WORKER_DUST_POOL_SCRIPT)
+	worker_dust_pool.name = "WorkerDustPool"
+	worker_dust_pool.z_index = WORKER_Z_INDEX - 1
+	add_child(worker_dust_pool)
 	# Establish a fresh save timestamp for the selected variant. This prevents
 	# time spent in the other variant from being credited at the wrong rate.
 	save_colony()
@@ -133,245 +125,417 @@ func _process(delta: float) -> void:
 			queen_spawn_elapsed -= spawn_interval
 			_spawn_queen_worker()
 	_update_worker_lifetimes(delta)
-	_update_worker_groups(delta)
-	_update_idle_workers()
+	_update_danger_trails(delta)
+	_update_individual_workers(delta)
+	_decay_food_trails(delta)
 	_update_idle_queens(delta)
 	_update_worm_spawn(delta)
 	_update_warriors(delta)
 	_update_farmers(delta)
-	_update_step_heatmap()
-	step_heatmap_overlay.step_counts = step_counts
-	step_heatmap_overlay.step_grid_points = step_grid_points
-	step_heatmap_overlay.debug_step_heatmap = debug_step_heatmap
-	step_heatmap_overlay.visible = debug_step_heatmap
-	step_heatmap_overlay.queue_redraw()
+	_update_worker_dust()
 
 
-func _initialize_step_grid() -> void:
-	step_counts = GameState.saved_step_counts.duplicate(true) if GameState.has_saved_game else {}
-	step_grid_colliders = GameState.saved_step_grid_colliders.duplicate(true) if GameState.has_saved_game else {}
-	step_grid_points.clear()
-	ant_previous_positions.clear()
-	ant_active_step_points.clear()
-	# Seed the available triangular lattice through the colony radius. Only
-	# visited points are drawn or stored in the save.
-	var coordinate_limit := int(ceil(COLONY_RADIUS / STEP_GRID_ROW_HEIGHT)) + 2
-	for q in range(-coordinate_limit, coordinate_limit + 1):
-		for r in range(-coordinate_limit, coordinate_limit + 1):
-			var point := Vector2(q * STEP_GRID_SPACING + r * STEP_GRID_SPACING * 0.5, r * STEP_GRID_ROW_HEIGHT)
-			if point.length() <= COLONY_RADIUS:
-				step_grid_points[_step_grid_key(Vector2i(q, r))] = Vector2i(q, r)
-	for key in step_counts.keys():
-		var coordinate: Variant = _step_grid_coordinate(str(key))
-		if coordinate != null:
-			step_grid_points[key] = coordinate
-			step_counts[key] = clampi(int(step_counts[key]), 1, STEP_GRID_MAX_COUNT)
-			if not step_grid_colliders.has(key):
-				step_grid_colliders[key] = step_counts[key] < STEP_GRID_MAX_COUNT
-			else:
-				step_grid_colliders[key] = bool(step_grid_colliders[key]) and step_counts[key] < STEP_GRID_MAX_COUNT
-			if _is_step_grid_edge(coordinate):
-				_expand_step_grid_from(coordinate)
-	for ant in _digging_ants():
-		ant_previous_positions[ant.get_instance_id()] = ant.position
-
-
-func _update_step_heatmap() -> void:
-	for ant in _digging_ants():
-		var id := ant.get_instance_id()
-		var current_position := ant.position
-		if ant_previous_positions.has(id):
-			var previous_position: Vector2 = ant_previous_positions[id]
-			var currently_near: Dictionary = {}
-			for key in step_grid_points.keys():
-				if not bool(step_grid_colliders.get(key, true)):
-					continue
-				var coordinate: Vector2i = step_grid_points[key]
-				var point := QUEEN_SPAWN_POSITION + Vector2(coordinate.x * STEP_GRID_SPACING + coordinate.y * STEP_GRID_SPACING * 0.5, coordinate.y * STEP_GRID_ROW_HEIGHT)
-				if _distance_to_segment(point, previous_position, current_position) <= STEP_GRID_STEP_RADIUS:
-					var active_points: Dictionary = ant_active_step_points.get(id, {})
-					if not active_points.has(key):
-						var steps_per_pass := 1 + GameState.worker_dig_speed_level
-						step_counts[key] = mini(STEP_GRID_MAX_COUNT, int(step_counts.get(key, 0)) + steps_per_pass)
-						if step_counts[key] >= STEP_GRID_MAX_COUNT:
-							step_grid_colliders[key] = false
-						else:
-							step_grid_colliders[key] = true
-						if _is_step_grid_edge(coordinate):
-							_expand_step_grid_from(coordinate)
-					if current_position.distance_to(point) <= STEP_GRID_STEP_RADIUS:
-						currently_near[key] = true
-			ant_active_step_points[id] = currently_near
-			if ant.ant_type == AntParticle.AntType.WORKER:
-				worker_trail_overlay.paint_worker_trail(previous_position, current_position, step_counts, step_grid_points)
-		ant_previous_positions[id] = current_position
-	for id in ant_previous_positions.keys():
-		if not is_instance_id_valid(int(id)):
-			ant_previous_positions.erase(id)
-			ant_active_step_points.erase(id)
-
-
-func _expand_step_grid_from(coordinate: Vector2i) -> void:
-	for offset in STEP_GRID_NEIGHBORS:
-		var neighbor := coordinate + offset
-		var key := _step_grid_key(neighbor)
-		if not step_grid_points.has(key):
-			step_grid_points[key] = neighbor
-
-
-func _is_step_grid_edge(coordinate: Vector2i) -> bool:
-	for offset in STEP_GRID_NEIGHBORS:
-		if not step_grid_points.has(_step_grid_key(coordinate + offset)):
-			return true
-	return false
-
-
-func _distance_to_segment(point: Vector2, start: Vector2, finish: Vector2) -> float:
-	var segment := finish - start
-	var length_squared := segment.length_squared()
-	if length_squared <= 0.0001:
-		return point.distance_to(start)
-	var t := clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
-	return point.distance_to(start + segment * t)
-
-
-func step_speed_multiplier_at(position_to_check: Vector2) -> float:
-	var relative_position := position_to_check - QUEEN_SPAWN_POSITION
-	var approximate_r := relative_position.y / STEP_GRID_ROW_HEIGHT
-	var approximate_q := (relative_position.x - approximate_r * STEP_GRID_SPACING * 0.5) / STEP_GRID_SPACING
-	var center_q := roundi(approximate_q)
-	var center_r := roundi(approximate_r)
-	var closest_key := ""
-	var closest_distance_squared := INF
-	for q in range(center_q - 1, center_q + 2):
-		for r in range(center_r - 1, center_r + 2):
-			var key := _step_grid_key(Vector2i(q, r))
-			if not step_grid_points.has(key):
-				continue
-			var candidate := Vector2(q * STEP_GRID_SPACING + r * STEP_GRID_SPACING * 0.5, r * STEP_GRID_ROW_HEIGHT)
-			var distance_squared := relative_position.distance_squared_to(candidate)
-			if distance_squared < closest_distance_squared:
-				closest_distance_squared = distance_squared
-				closest_key = key
-	if closest_key.is_empty():
-		return 1.0
-	var steps := clampf(float(step_counts.get(closest_key, 0)) / STEP_GRID_MAX_COUNT, 0.0, 1.0)
-	return 1.0 - 0.75 * (1.0 - steps)
-
-
-func route_waypoints_for(ant: AntParticle, start_position: Vector2, target: Vector2) -> Array[Vector2]:
-	var route: Array[Vector2] = []
-	if not is_worker_group_leader(ant):
-		return route
-	if step_counts.is_empty() or step_grid_points.is_empty():
-		return route
-	var start_coordinate := _nearest_step_coordinate(start_position)
-	var goal_coordinate := _nearest_step_coordinate(target)
-	if start_coordinate == goal_coordinate:
-		return route
-	var start_key := _step_grid_key(start_coordinate)
-	var goal_key := _step_grid_key(goal_coordinate)
-	var open_keys: Array[String] = [start_key]
-	var came_from: Dictionary = {}
-	var cost_so_far: Dictionary = {start_key: 0.0}
-	var finished: Dictionary = {}
-	while not open_keys.is_empty():
-		var best_index := 0
-		var best_score := INF
-		for index in range(open_keys.size()):
-			var candidate_key := open_keys[index]
-			var candidate_coordinate: Vector2i = step_grid_points.get(candidate_key, Vector2i.ZERO)
-			var candidate_position := _step_grid_position(candidate_coordinate)
-			var score: float = float(cost_so_far[candidate_key]) + candidate_position.distance_to(_step_grid_position(goal_coordinate))
-			if score < best_score:
-				best_score = score
-				best_index = index
-		var current_key: String = open_keys.pop_at(best_index)
-		if current_key == goal_key:
-			break
-		if finished.has(current_key):
+func _update_worker_dust() -> void:
+	if not is_instance_valid(worker_dust_pool):
+		return
+	for ant in worker_ants:
+		if not is_instance_valid(ant) or ant.is_dead:
 			continue
-		finished[current_key] = true
-		var current_coordinate: Vector2i = step_grid_points[current_key]
-		for neighbor_offset in STEP_GRID_NEIGHBORS:
-			var neighbor_coordinate: Vector2i = current_coordinate + neighbor_offset
-			var neighbor_key := _step_grid_key(neighbor_coordinate)
-			if not step_grid_points.has(neighbor_key) or finished.has(neighbor_key):
-				continue
-			var current_heat := float(step_counts.get(current_key, 0)) / float(STEP_GRID_MAX_COUNT)
-			var neighbor_heat := float(step_counts.get(neighbor_key, 0)) / float(STEP_GRID_MAX_COUNT)
-			var current_resistance := 1.0 / (0.25 + 0.75 * current_heat)
-			var neighbor_resistance := 1.0 / (0.25 + 0.75 * neighbor_heat)
-			var edge_cost := STEP_GRID_SPACING * (current_resistance + neighbor_resistance) * 0.5
-			var next_cost: float = float(cost_so_far[current_key]) + edge_cost
-			if not cost_so_far.has(neighbor_key) or next_cost < float(cost_so_far[neighbor_key]):
-				cost_so_far[neighbor_key] = next_cost
-				came_from[neighbor_key] = current_key
-				if not open_keys.has(neighbor_key):
-					open_keys.append(neighbor_key)
-	if not came_from.has(goal_key):
-		return route
-	var start_point := _step_grid_position(start_coordinate)
-	if start_position.distance_to(start_point) > 1.0:
-		route.append(start_point)
-	var reverse_keys: Array[String] = []
-	var cursor := goal_key
-	while cursor != start_key:
-		reverse_keys.append(cursor)
-		cursor = str(came_from[cursor])
-	reverse_keys.reverse()
-	for key in reverse_keys:
-		route.append(_step_grid_position(step_grid_points[key]))
-	if route.is_empty() or route[route.size() - 1].distance_to(target) > 1.0:
-		route.append(target)
+		var instance_id := ant.get_instance_id()
+		var current_position := ant.position
+		if ant.state == AntParticle.State.idle:
+			worker_dust_last_positions[instance_id] = current_position
+			continue
+		if not worker_dust_last_positions.has(instance_id):
+			worker_dust_last_positions[instance_id] = current_position
+			continue
+		var last_position: Vector2 = worker_dust_last_positions[instance_id]
+		if last_position.distance_squared_to(current_position) >= 4.0:
+			worker_dust_pool.call("add_spec", last_position.lerp(current_position, 0.5))
+			worker_dust_last_positions[instance_id] = current_position
+
+
+func _decay_food_trails(delta: float) -> void:
+	var fade_multiplier := exp(-FOOD_TRAIL_FADE_RATE * delta)
+	for source_id in food_trails.keys():
+		var strength := float(food_trails[source_id]) * fade_multiplier
+		if strength < 0.02:
+			food_trails.erase(source_id)
+		else:
+			food_trails[source_id] = strength
+	_decay_scent_field(food_route_trails, ROUTE_SCENT_FADE_RATE, delta)
+	_decay_scent_field(home_route_trails, ROUTE_SCENT_FADE_RATE, delta)
+	_decay_scent_field(danger_route_trails, ROUTE_SCENT_FADE_RATE * 2.0, delta)
+	_decay_scent_field(exploration_visits, ROUTE_SCENT_FADE_RATE * 1.5, delta)
+
+
+func _decay_scent_field(field: Dictionary, fade_rate: float, delta: float) -> void:
+	var fade_multiplier := exp(-fade_rate * delta)
+	for cell in field.keys():
+		var strength := float(field[cell]) * fade_multiplier
+		if strength < 0.02:
+			field.erase(cell)
+		else:
+			field[cell] = strength
+
+
+func _update_danger_trails(delta: float) -> void:
+	for intruder in intruders:
+		var node := intruder.get("node") as Node2D
+		if is_instance_valid(node):
+			_deposit_route_scent(danger_route_trails, to_local(node.global_position), minf(4.0 * delta, 0.25))
+
+
+func _trail_cell(position_value: Vector2) -> Vector2i:
+	return Vector2i(floori(position_value.x / TRAIL_CELL_SIZE), floori(position_value.y / TRAIL_CELL_SIZE))
+
+
+func _deposit_route_scent(field: Dictionary, position_value: Vector2, amount: float) -> void:
+	var cell := _trail_cell(position_value)
+	field[cell] = minf(8.0, float(field.get(cell, 0.0)) + amount)
+
+
+func _route_scent_at(field: Dictionary, position_value: Vector2) -> float:
+	return float(field.get(_trail_cell(position_value), 0.0))
+
+
+func _update_individual_workers(delta: float) -> void:
+	worker_spatial_grid.clear()
+	worker_target_counts.clear()
+	for ant in worker_ants:
+		if not is_instance_valid(ant) or ant.is_dead:
+			continue
+		var cell := _trail_cell(ant.position)
+		var cell_ants: Array = worker_spatial_grid.get(cell, [])
+		cell_ants.append(ant)
+		worker_spatial_grid[cell] = cell_ants
+		if is_instance_valid(ant.food_source) and ant.forage_state in ["to_food", "to_harvest", "harvesting"]:
+			var source_id: int = ant.food_source.get_instance_id()
+			worker_target_counts[source_id] = int(worker_target_counts.get(source_id, 0)) + 1
+	for ant in worker_ants:
+		if not is_instance_valid(ant) or ant.is_dead:
+			continue
+		_update_one_worker(ant, delta)
+
+
+func _update_one_worker(ant: AntParticle, delta: float) -> void:
+	ant.forage_commitment = maxf(0.0, ant.forage_commitment - delta)
+	ant.forage_decision_remaining = maxf(0.0, ant.forage_decision_remaining - delta)
+	var source := ant.food_source
+	if is_instance_valid(source) and int(source.get("food_remaining")) <= 0:
+		ant.food_source = null
+		if ant.carried_food > 0:
+			_begin_worker_return(ant)
+		else:
+			ant.forage_state = "exploring"
+			ant.forage_explore_remaining = 0.0
+		source = null
+	if ant.carried_food > 0 and ant.forage_state != "returning":
+		_begin_worker_return(ant)
+	_update_worker_stuck(ant, delta)
+	if _worker_should_avoid_danger(ant):
+		ant.forage_state = "avoiding"
+		ant.forage_avoid_remaining = 1.0
+		var intruder := _nearest_intruder(ant.global_position)
+		var intruder_node := intruder.get("node") as Node2D
+		var away := ant.position - to_local(intruder_node.global_position)
+		if away.length_squared() < 0.01:
+			away = Vector2.RIGHT.rotated(random.randf_range(0.0, TAU))
+		ant.set_target(ant.position + away.normalized() * 24.0)
+	match ant.forage_state:
+		"returning":
+			ant.set_target(ant.forage_return_position)
+			_move_worker_step(ant, ant.forage_return_position, delta, -1)
+			_deposit_worker_route(ant, food_route_trails, 0.5)
+			if ant.position.distance_to(ant.forage_return_position) <= ARRIVAL_TOLERANCE:
+				ant.position = ant.forage_return_position
+				GameState.add_food(ant.carried_food)
+				ant.carried_food = 0
+				ant.food_source = null
+				ant.is_returning_food = false
+				ant.forage_state = "exploring"
+				ant.forage_decision_remaining = 0.0
+		"harvesting":
+			ant.food_gather_remaining = maxf(0.0, ant.food_gather_remaining - delta)
+			ant.set_state(AntParticle.State.gathering)
+			if ant.food_gather_remaining <= 0.0:
+				_begin_worker_return(ant)
+		"to_food":
+			_update_worker_food_task(ant, source, delta)
+		"to_harvest":
+			_update_worker_harvest(ant, source, delta)
+		"avoiding":
+			_move_worker_step(ant, ant.target_position, delta, 0)
+			ant.forage_avoid_remaining -= delta
+			if ant.forage_avoid_remaining <= 0.0:
+				ant.forage_state = "to_food" if is_instance_valid(ant.food_source) else "exploring"
+				ant.forage_decision_remaining = 0.0
+		_:
+			_update_worker_exploration(ant, delta)
+
+
+func _update_worker_food_task(ant: AntParticle, source: Node2D, delta: float) -> void:
+	if not is_instance_valid(source):
+		ant.food_source = null
+		ant.forage_state = "exploring"
+		ant.forage_decision_remaining = 0.0
+		ant.forage_explore_remaining = 0.0
+		return
+	if ant.forage_commitment <= 0.0 and ant.forage_decision_remaining <= 0.0:
+		var alternative := _choose_individual_food_source(ant)
+		if is_instance_valid(alternative) and alternative != source:
+			var current_score := _worker_source_score(ant, source)
+			var alternative_score := _worker_source_score(ant, alternative)
+			if alternative_score > current_score * 1.25:
+				_assign_worker_food_source(ant, alternative)
+				source = alternative
+				ant.set_target(to_local(source.global_position))
+		ant.forage_commitment = random.randf_range(2.5, 5.0)
+		ant.forage_decision_remaining = 0.5
+	var source_position := to_local(source.global_position)
+	var gather_radius := source.scale.x + 2.0
+	if ant.position.distance_to(source_position) <= gather_radius:
+		var angle := random.randf_range(0.0, TAU)
+		var radius := sqrt(random.randf()) * (source.scale.x + 1.0)
+		ant.set_target(source_position + Vector2.RIGHT.rotated(angle) * radius)
+		ant.forage_state = "to_harvest"
+		return
+	ant.set_target(source_position)
+	_move_worker_step(ant, source_position, delta, 1)
+	_deposit_worker_route(ant, home_route_trails, 0.35)
+
+
+func _update_worker_harvest(ant: AntParticle, source: Node2D, delta: float) -> void:
+	if not is_instance_valid(source) or int(source.get("food_remaining")) <= 0:
+		ant.food_source = null
+		if ant.carried_food > 0:
+			_begin_worker_return(ant)
+		else:
+			ant.forage_state = "exploring"
+			ant.forage_explore_remaining = 0.0
+		return
+	_move_worker_step(ant, ant.target_position, delta, 1)
+	if ant.position.distance_to(ant.target_position) > ARRIVAL_TOLERANCE:
+		return
+	ant.position = ant.target_position
+	var carry_bonus := GameState.carry_capacity_level if queen_ant_mode else GameState.inc1_carry_total
+	var food_collected := int(source.call("harvest", food_per_ant_per_trip + carry_bonus))
+	ant.carried_food += food_collected
+	if int(source.get("food_remaining")) > 0:
+		_reinforce_food_trail(source, food_collected)
+	ant.gathered_this_trip = true
+	ant.food_gather_remaining = food_gather_pause_duration * (pow(0.9, GameState.inc1_gathering_time_level) if not queen_ant_mode else 1.0)
+	ant.set_state(AntParticle.State.gathering)
+	if int(source.get("food_remaining")) <= 0:
+		ant.food_source = null
+		_begin_worker_return(ant)
 	else:
-		route[route.size() - 1] = target
-	return route
+		ant.forage_state = "harvesting"
 
 
-func is_worker_group_leader(ant: AntParticle) -> bool:
-	for group_state in worker_groups:
-		var group_ants: Array = group_state["ants"]
-		if not group_ants.is_empty() and group_ants[0] == ant:
-			return true
-	return false
+func _update_worker_exploration(ant: AntParticle, delta: float) -> void:
+	ant.forage_explore_remaining = maxf(0.0, ant.forage_explore_remaining - delta)
+	if ant.forage_decision_remaining <= 0.0:
+		var source := _choose_individual_food_source(ant)
+		if is_instance_valid(source):
+			_assign_worker_food_source(ant, source)
+			ant.forage_state = "to_food"
+			ant.forage_commitment = random.randf_range(2.5, 5.0)
+			ant.set_target(to_local(source.global_position))
+			return
+		ant.forage_decision_remaining = random.randf_range(0.6, 1.2)
+	if ant.forage_explore_remaining <= 0.0 or ant.position.distance_to(ant.target_position) <= ARRIVAL_TOLERANCE:
+		_assign_worker_exploration_target(ant)
+	_move_worker_step(ant, ant.target_position, delta, 2)
+	_deposit_worker_route(ant, home_route_trails, 0.08)
 
 
-func _nearest_step_coordinate(position_to_check: Vector2) -> Vector2i:
-	var nearest := Vector2i.ZERO
-	var nearest_distance_squared := INF
-	for key in step_grid_points:
-		var coordinate: Vector2i = step_grid_points[key]
-		var distance_squared := position_to_check.distance_squared_to(_step_grid_position(coordinate))
-		if distance_squared < nearest_distance_squared:
-			nearest_distance_squared = distance_squared
-			nearest = coordinate
+func _assign_worker_exploration_target(ant: AntParticle) -> void:
+	var angle := random.randf_range(0.0, TAU)
+	var distance := random.randf_range(18.0, 42.0)
+	ant.set_target(ant.position + Vector2.RIGHT.rotated(angle) * distance)
+	ant.forage_explore_remaining = random.randf_range(2.0, 4.5)
+
+
+func _choose_individual_food_source(ant: AntParticle) -> Node2D:
+	var candidates: Array[Node2D] = []
+	var weights: Array[float] = []
+	var total_weight := 0.0
+	for candidate in get_tree().get_nodes_in_group("food_polygons"):
+		var source := candidate as Node2D
+		if not is_instance_valid(source) or int(source.get("food_remaining")) <= 0:
+			continue
+		if ant.position.distance_to(to_local(source.global_position)) > WORKER_SENSE_RADIUS:
+			continue
+		var weight := _worker_source_score(ant, source)
+		if source == ant.food_source:
+			weight *= 0.8
+		candidates.append(source)
+		weights.append(weight)
+		total_weight += weight
+	if candidates.is_empty():
+		return null
+	var selection := random.randf_range(0.0, total_weight)
+	for index in range(candidates.size()):
+		selection -= weights[index]
+		if selection <= 0.0:
+			return candidates[index]
+	return candidates.back()
+
+
+func _worker_source_score(ant: AntParticle, source: Node2D) -> float:
+	var distance := ant.position.distance_to(to_local(source.global_position))
+	var source_id: int = source.get_instance_id()
+	var scent := float(food_trails.get(source_id, 0.0))
+	var remaining := float(source.get("food_remaining"))
+	var crowding := _count_workers_near_source(source)
+	var claimed_workers := int(worker_target_counts.get(source_id, 0))
+	if ant.food_source == source and ant.forage_state in ["to_food", "to_harvest", "harvesting"]:
+		claimed_workers = maxi(0, claimed_workers - 1)
+	crowding += claimed_workers
+	var food_value := 1.0 + log(1.0 + remaining) * 0.35
+	return food_value * (1.0 + scent * 0.7) / ((1.0 + distance / 80.0) * (1.0 + float(crowding) * 0.35))
+
+
+func _assign_worker_food_source(ant: AntParticle, source: Node2D) -> void:
+	var previous_source := ant.food_source
+	if is_instance_valid(previous_source) and ant.forage_state in ["to_food", "to_harvest", "harvesting"]:
+		var previous_id: int = previous_source.get_instance_id()
+		worker_target_counts[previous_id] = maxi(0, int(worker_target_counts.get(previous_id, 0)) - 1)
+	ant.food_source = source
+	if is_instance_valid(source):
+		var source_id: int = source.get_instance_id()
+		worker_target_counts[source_id] = int(worker_target_counts.get(source_id, 0)) + 1
+
+
+func _begin_worker_return(ant: AntParticle) -> void:
+	ant.forage_state = "returning"
+	ant.is_returning_food = true
+	var angle := random.randf_range(0.0, TAU)
+	var radius := sqrt(random.randf()) * QUEEN_DROP_HALF_SIZE
+	var dropoff := to_local(_random_queen_drop_position(ant.global_position))
+	ant.forage_return_position = dropoff + Vector2.RIGHT.rotated(angle) * radius
+	ant.set_target(ant.forage_return_position)
+	ant.set_state(AntParticle.State.walking)
+
+
+func _worker_should_avoid_danger(ant: AntParticle) -> bool:
+	if ant.forage_state in ["returning", "avoiding"]:
+		return false
+	var intruder := _nearest_intruder(ant.global_position)
+	var intruder_node := intruder.get("node") as Node2D
+	return is_instance_valid(intruder_node) and ant.global_position.distance_to(intruder_node.global_position) <= WORKER_DANGER_RADIUS
+
+
+func _nearest_intruder(from_position: Vector2) -> Dictionary:
+	var nearest: Dictionary = {}
+	var nearest_distance := INF
+	for intruder in intruders:
+		var node := intruder.get("node") as Node2D
+		if not is_instance_valid(node):
+			continue
+		var distance := from_position.distance_to(node.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = intruder
 	return nearest
 
 
-func _step_grid_position(coordinate: Vector2i) -> Vector2:
-	return QUEEN_SPAWN_POSITION + Vector2(coordinate.x * STEP_GRID_SPACING + coordinate.y * STEP_GRID_SPACING * 0.5, coordinate.y * STEP_GRID_ROW_HEIGHT)
+func _update_worker_stuck(ant: AntParticle, delta: float) -> void:
+	if ant.forage_state in ["harvesting", "avoiding"]:
+		ant.forage_stuck_timer = 0.0
+		return
+	ant.forage_stuck_check_remaining -= delta
+	if ant.forage_stuck_check_remaining > 0.0:
+		return
+	var interval := 0.75
+	if ant.position.distance_to(ant.forage_last_check_position) < 0.75 and ant.position.distance_to(ant.target_position) > ARRIVAL_TOLERANCE:
+		ant.forage_stuck_timer += interval
+	else:
+		ant.forage_stuck_timer = 0.0
+	ant.forage_last_check_position = ant.position
+	ant.forage_stuck_check_remaining = interval
+	if ant.forage_stuck_timer >= WORKER_STUCK_TIMEOUT:
+		ant.forage_stuck_timer = 0.0
+		ant.food_source = null if ant.carried_food <= 0 else ant.food_source
+		if ant.carried_food > 0:
+			_begin_worker_return(ant)
+		else:
+			ant.forage_state = "exploring"
+			ant.forage_commitment = 0.0
+			ant.forage_explore_remaining = 0.0
+			_assign_worker_exploration_target(ant)
 
 
-func _step_grid_key(coordinate: Vector2i) -> String:
-	return "%d,%d" % [coordinate.x, coordinate.y]
+func _deposit_worker_route(ant: AntParticle, field: Dictionary, amount: float) -> void:
+	var cell := _trail_cell(ant.position)
+	if cell == ant.forage_last_trail_cell:
+		return
+	ant.forage_last_trail_cell = cell
+	_deposit_route_scent(field, ant.position, amount)
 
 
-func _step_grid_coordinate(key: String) -> Variant:
-	var parts := key.split(",")
-	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
-		return null
-	return Vector2i(int(parts[0]), int(parts[1]))
+func _move_worker_step(ant: AntParticle, destination: Vector2, delta: float, scent_direction: int) -> void:
+	ant.set_state(AntParticle.State.walking)
+	var offset := destination - ant.position
+	if offset.length_squared() <= 0.0001:
+		return
+	var desired := offset.normalized()
+	var look_ahead := TRAIL_CELL_SIZE
+	var best_direction := desired
+	var best_score := -INF
+	var current_food_scent := _route_scent_at(food_route_trails, ant.position)
+	var current_home_scent := _route_scent_at(home_route_trails, ant.position)
+	for direction in ANT_MOVE_DIRECTIONS:
+		var probe := ant.position + direction * look_ahead
+		var score := direction.dot(desired) * 2.0
+		if scent_direction > 0:
+			score += (_route_scent_at(food_route_trails, probe) - current_food_scent) * 0.35
+		elif scent_direction < 0:
+			score += (_route_scent_at(home_route_trails, probe) - current_home_scent) * 0.35
+		else:
+			score -= _route_scent_at(exploration_visits, probe) * 0.12
+		if scent_direction == 2:
+			score += (_route_scent_at(food_route_trails, probe) - current_food_scent) * 0.2
+		score -= _route_scent_at(danger_route_trails, probe) * 0.35
+		for other_ant in _nearby_workers(probe, 3.5):
+			if other_ant != ant and other_ant.position.distance_squared_to(probe) < 12.25:
+				score -= 1.4
+		score += random.randf_range(-0.04, 0.04)
+		if score > best_score:
+			best_score = score
+			best_direction = direction
+	var step_distance := ant.move_speed * delta
+	if offset.length() <= step_distance:
+		ant.position = destination
+		return
+	ant.heading = best_direction
+	ant.position += best_direction * step_distance
+	ant.rotation = ant.heading.angle() + PI * 0.5
+	_deposit_route_scent(exploration_visits, ant.position, 0.02)
 
 
-func _digging_ants() -> Array[AntParticle]:
-	var result: Array[AntParticle] = []
-	for ant_node in get_tree().get_nodes_in_group("ants"):
-		if ant_node is AntParticle:
-			var ant := ant_node as AntParticle
-			if ant.can_dig and ant.get_parent() == self:
-				result.append(ant)
-	return result
+func _nearby_workers(center: Vector2, radius: float) -> Array[AntParticle]:
+	var nearby: Array[AntParticle] = []
+	var center_cell := _trail_cell(center)
+	var cell_radius := ceili(radius / TRAIL_CELL_SIZE) + 1
+	for x_offset in range(-cell_radius, cell_radius + 1):
+		for y_offset in range(-cell_radius, cell_radius + 1):
+			var cell := center_cell + Vector2i(x_offset, y_offset)
+			var cell_ants: Array = worker_spatial_grid.get(cell, [])
+			for member in cell_ants:
+				var ant := member as AntParticle
+				if is_instance_valid(ant) and not ant.is_dead and ant.position.distance_to(center) <= radius:
+					nearby.append(ant)
+	return nearby
+
+
+func _reinforce_food_trail(source: Node2D, food_collected: int) -> void:
+	if food_collected <= 0:
+		return
+	var source_id: int = source.get_instance_id()
+	var current_strength := float(food_trails.get(source_id, 0.0))
+	food_trails[source_id] = minf(8.0, current_strength + 0.5 + float(food_collected) * 0.15)
 
 
 func _spawn_colonies() -> void:
@@ -380,25 +544,43 @@ func _spawn_colonies() -> void:
 	var queens_to_spawn := saved_queen_count if GameState.has_saved_game else QUEEN_COUNT
 	var warriors_to_spawn := GameState.saved_warrior_amount if GameState.has_saved_game else (WARRIOR_COUNT if spawn_warriors else 0)
 	var farmers_to_spawn := GameState.saved_farmer_amount if GameState.has_saved_game else 0
-	for _index in range(queens_to_spawn):
+	var saved_queen_positions: Variant = GameState.saved_ant_positions.get("queens", []) if GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode else []
+	for index in range(queens_to_spawn):
 		var queen := _create_ant(AntParticle.AntType.QUEEN)
-		queen.position = QUEEN_SPAWN_POSITION
+		var dropoff_position := _queen_drop_position(index)
+		var saved_position := dropoff_position
+		if saved_queen_positions is Array and index < saved_queen_positions.size():
+			var saved_entry: Variant = saved_queen_positions[index]
+			if saved_entry is Array and saved_entry.size() >= 2:
+				saved_position = Vector2(float(saved_entry[0]), float(saved_entry[1]))
+		queen.position = saved_position
+		queen.idle_anchor = dropoff_position
+		if saved_position.distance_to(dropoff_position) > ARRIVAL_TOLERANCE:
+			queen.set_target(dropoff_position)
+			queen.set_state(AntParticle.State.walking)
+		queen.combat_health = QUEEN_HEALTH
+		if index < GameState.saved_queen_health.size():
+			queen.combat_health = clampi(int(GameState.saved_queen_health[index]), 1, QUEEN_HEALTH)
 		queen_ants.append(queen)
 	for _index in range(workers_to_spawn):
 		var worker := _create_ant(AntParticle.AntType.WORKER)
 		_register_worker(worker)
 		if queen_ant_mode and GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode and _index < GameState.saved_worker_lifetimes.size():
 			worker.lifetime_remaining = maxf(0.0, float(GameState.saved_worker_lifetimes[_index]))
+	_restore_ant_positions("workers", worker_ants)
 	for index in range(warriors_to_spawn):
 		var health := _warrior_max_health()
 		if index < GameState.saved_warrior_health.size():
 			health = clampi(int(GameState.saved_warrior_health[index]), 1, _warrior_max_health())
 		_spawn_warrior(health)
+	_restore_ant_positions("warriors", warrior_ants)
 	for index in range(farmers_to_spawn):
 		var farmer := _spawn_farmer()
 		if index < GameState.saved_farmer_carries.size():
 			farmer.carried_proteins = maxi(0, int(GameState.saved_farmer_carries[index]))
+	_restore_ant_positions("farmers", farmer_ants)
 	_set_idle_queens()
+	_refresh_patrol_boundary()
 	GameState.queen_count = queen_ants.size()
 	GameState.worker_count = worker_ants.size()
 	GameState.warrior_count = warrior_ants.size()
@@ -417,7 +599,6 @@ func _create_ant(ant_type) -> AntParticle:
 			ant.z_index = WORKER_Z_INDEX
 		AntParticle.AntType.FARMER:
 			ant.z_index = WORKER_Z_INDEX
-	ant.can_dig = ant_type == AntParticle.AntType.WORKER
 	ant.move_speed = _move_speed_for_type(ant_type)
 	if ant_type == AntParticle.AntType.WORKER and super_food_speed_remaining > 0.0:
 		ant.move_speed *= SUPER_FOOD_SPEED_MULTIPLIER
@@ -449,6 +630,8 @@ func _base_worker_move_speed() -> float:
 
 
 func _spawn_super_food(source: Node2D) -> void:
+	if not get_tree().get_nodes_in_group("super_food_collectibles").is_empty():
+		return
 	var super_food := SUPER_FOOD_SCENE.instantiate() as Area2D
 	add_child(super_food)
 	super_food.position = to_local(source.global_position)
@@ -463,24 +646,51 @@ func _on_super_food_collected() -> void:
 	super_food_speed_remaining = SUPER_FOOD_SPEED_DURATION
 
 
+func _spawn_twig_collectible(source: Node2D) -> void:
+	if get_tree().get_nodes_in_group("twig_collectibles").size() >= MAX_FIELD_TWIGS:
+		return
+	var twig := TWIG_COLLECTIBLE_SCENE.instantiate() as Area2D
+	food_sources_container.add_child(twig)
+	twig.position = food_sources_container.to_local(source.global_position)
+	twig.connect("collected", _on_twig_collectible_collected.bind(twig))
+	save_colony()
+
+
+func _on_twig_collectible_collected(twig: Node2D) -> void:
+	if not is_instance_valid(twig):
+		return
+	var twig_position := twig.global_position
+	for index in range(LEAFS_PER_TWIG):
+		var leaf := FOOD_DROP_SCENE.instantiate() as Polygon2D
+		food_sources_container.add_child(leaf)
+		var angle := TAU * float(index) / float(LEAFS_PER_TWIG) + random.randf_range(-0.18, 0.18)
+		var radius := random.randf_range(6.0, 24.0)
+		leaf.position = food_sources_container.to_local(twig_position) + Vector2.RIGHT.rotated(angle) * radius
+		leaf.call("initialize_leaf", FOOD_PER_LEAF)
+		leaf.connect("player_collected", _on_worker_food_drop_collected)
+		leaf.connect("depleted", _on_food_drop_depleted)
+	save_colony()
+
+
 func _register_worker(ant: AntParticle) -> void:
 	if not is_instance_valid(ant) or ant.is_dead:
 		return
 	if queen_ant_mode:
 		ant.lifetime_remaining = 30.0 + 10.0 * GameState.worker_lifetime_level
-	ant.position = to_local(_random_queen_drop_position())
+	ant.position = to_local(_random_queen_drop_position(to_global(QUEEN_SPAWN_POSITION)))
 	ant.heading = Vector2.RIGHT.rotated(random.randf_range(0.0, TAU))
 	ant.idle_anchor = ant.position
 	ant.rotation = ant.heading.angle() - PI * 0.5
+	ant.forage_state = "exploring"
+	ant.forage_decision_remaining = 0.0
+	ant.forage_commitment = 0.0
+	ant.forage_last_check_position = ant.position
 	worker_ants.append(ant)
 	_rebalance_worker_groups()
 	var group_state := _group_for_new_worker(ant.global_position)
 	if group_state.is_empty():
-		ant.set_state(AntParticle.State.idle)
-		ant.idle_anchor = ant.position
-		_assign_idle_target(ant)
-		return
-	_attach_worker_to_group(ant, group_state)
+		group_state = _create_worker_group()
+	group_state["ants"].append(ant)
 
 
 func _group_for_new_worker(spawn_position: Vector2, create_if_missing: bool = true) -> Dictionary:
@@ -516,9 +726,14 @@ func _active_worker_group_count() -> int:
 
 
 func _create_worker_group() -> Dictionary:
+	var dropoff_position := QUEEN_SPAWN_POSITION
+	var queen_index := mini(worker_groups.size(), maxi(0, queen_ants.size() - 1))
+	if queen_index < queen_ants.size():
+		dropoff_position = queen_ants[queen_index].idle_anchor
 	var group_state: Dictionary = {
 		"ants": [],
-		"destination": QUEEN_SPAWN_POSITION,
+		"destination": dropoff_position,
+		"dropoff_position": dropoff_position,
 		"return_positions": [],
 		"food_source": null,
 		"phase": "searching",
@@ -563,7 +778,8 @@ func _rebalance_worker_groups() -> void:
 		for _index in range(split_count):
 			new_group["ants"].append(original_ants.pop_back())
 		if new_group["phase"] == "returning":
-			_assign_return_positions(new_group, new_group["destination"])
+			new_group["destination"] = new_group["dropoff_position"]
+			_assign_return_positions(new_group, new_group["dropoff_position"])
 			for ant in new_group["ants"]:
 				ant.has_reached_destination = false
 				ant.set_state(AntParticle.State.walking)
@@ -655,21 +871,7 @@ func _remove_worker(ant: AntParticle) -> void:
 	worker_ants.erase(ant)
 	for group_state in worker_groups:
 		var group_ants: Array = group_state["ants"]
-		if not group_ants.has(ant):
-			continue
-		var was_leader: bool = group_ants[0] == ant
 		group_ants.erase(ant)
-		if group_ants.is_empty():
-			group_state["phase"] = "searching"
-			group_state["food_source"] = null
-		elif was_leader and group_state["phase"] in ["outbound", "scouting", "gathering", "returning"]:
-			var new_leader := group_ants[0] as AntParticle
-			# Resume the trip with the promoted leader, even if the former leader
-			# expired before reaching its destination.
-			new_leader.has_reached_destination = false
-			new_leader.set_target(group_state["destination"])
-			new_leader.set_state(AntParticle.State.walking)
-		break
 	ant.mark_dead()
 	_rebalance_worker_groups()
 	GameState.worker_count = worker_ants.size()
@@ -690,8 +892,16 @@ func _on_worker_food_drop_collected(amount: int) -> void:
 	save_colony()
 
 
-func _random_queen_drop_position() -> Vector2:
+func _random_queen_drop_position(origin: Vector2 = Vector2.INF) -> Vector2:
 	var queen_position := to_global(QUEEN_SPAWN_POSITION)
+	if not queen_ants.is_empty():
+		var nearest_distance := INF
+		for queen in queen_ants:
+			var dropoff_world_position := to_global(queen.idle_anchor)
+			var distance := origin.distance_to(dropoff_world_position) if origin != Vector2.INF else dropoff_world_position.distance_to(to_global(QUEEN_SPAWN_POSITION))
+			if distance < nearest_distance:
+				nearest_distance = distance
+				queen_position = dropoff_world_position
 	var offset := Vector2(
 		random.randf_range(-QUEEN_DROP_HALF_SIZE, QUEEN_DROP_HALF_SIZE),
 		random.randf_range(-QUEEN_DROP_HALF_SIZE, QUEEN_DROP_HALF_SIZE)
@@ -704,6 +914,7 @@ func _start_worker_group_foraging(group_state: Dictionary) -> void:
 	var group_ants: Array = group_state["ants"]
 	if group_ants.is_empty():
 		return
+	group_state["return_positions"] = []
 	if group_state["phase"] == "waiting":
 		group_state["phase"] = "searching"
 	var leader := group_ants[0] as AntParticle
@@ -715,9 +926,10 @@ func _start_worker_group_foraging(group_state: Dictionary) -> void:
 	else:
 		var angle := random.randf_range(0.0, TAU)
 		var radius := sqrt(random.randf()) * food_search_range
-		group_state["destination"] = QUEEN_SPAWN_POSITION + Vector2.RIGHT.rotated(angle) * radius
+		group_state["destination"] = group_state["dropoff_position"] + Vector2.RIGHT.rotated(angle) * radius
 		group_state["phase"] = "scouting"
 	for ant in group_ants:
+		ant.is_returning_food = false
 		ant.has_reached_destination = false
 		ant.scatter_started_this_trip = false
 		ant.gathered_this_trip = false
@@ -834,6 +1046,7 @@ func _assign_gathering_target(ant: AntParticle, source: Node2D) -> void:
 	var scatter_point := source.global_position + Vector2.RIGHT.rotated(angle) * radius
 	ant.gathered_this_trip = false
 	ant.scatter_started_this_trip = true
+	ant.has_reached_destination = false
 	ant.food_gather_remaining = 0.0
 	ant.set_target(to_local(scatter_point))
 	ant.set_state(AntParticle.State.walking)
@@ -874,8 +1087,6 @@ func _assign_return_positions(group_state: Dictionary, center: Vector2) -> void:
 		slots[0] = leader_slot
 	group_state["return_positions"] = slots.slice(0, group_ants.size())
 	group_state["destination"] = center
-	for ant in group_ants:
-		(ant as AntParticle).food_gather_remaining = 0.0
 
 
 func _move_group_to_return_positions(group_state: Dictionary, delta: float) -> void:
@@ -889,17 +1100,13 @@ func _move_group_to_return_positions(group_state: Dictionary, delta: float) -> v
 		if ant.has_reached_destination:
 			_update_stockpile_resting(ant, return_positions[index], delta)
 			continue
+		if not ant.is_returning_food:
+			continue
 		var target: Vector2 = return_positions[index]
-		var following_leader := false
-		if index > 0:
-			var predecessor := group_ants[index - 1] as AntParticle
-			if not predecessor.has_reached_destination:
-				target = predecessor.position - predecessor.heading * FOLLOW_DISTANCE
-				following_leader = true
 		ant.set_target(target)
 		ant.set_state(AntParticle.State.walking)
 		ant.move_step(delta)
-		if not following_leader and ant.position.distance_to(return_positions[index]) <= ARRIVAL_TOLERANCE:
+		if ant.position.distance_to(return_positions[index]) <= ARRIVAL_TOLERANCE:
 			ant.position = return_positions[index]
 			ant.has_reached_destination = true
 			ant.idle_anchor = return_positions[index]
@@ -925,16 +1132,13 @@ func _update_stockpile_resting(ant: AntParticle, anchor: Vector2, delta: float) 
 
 func _move_group_in_formation(group_state: Dictionary, destination: Vector2, delta: float) -> void:
 	var group_ants: Array = group_state["ants"]
-	for index in range(group_ants.size()):
-		var ant := group_ants[index] as AntParticle
-		if ant.has_reached_destination:
+	for member in group_ants:
+		var ant := member as AntParticle
+		if ant.has_reached_destination or ant.scatter_started_this_trip:
 			continue
-		var target := destination
-		if index > 0:
-			var predecessor := group_ants[index - 1] as AntParticle
-			if not predecessor.has_reached_destination:
-				target = predecessor.position - predecessor.heading * FOLLOW_DISTANCE
-		ant.set_target(target)
+		# Workers travel independently to the same task area. Their own arrival
+		# state and gathering scatter keep faster ants from waiting in a line.
+		ant.set_target(destination)
 		ant.set_state(AntParticle.State.walking)
 		ant.move_step(delta)
 		if ant.position.distance_to(destination) <= ARRIVAL_TOLERANCE:
@@ -970,7 +1174,10 @@ func _update_group_gathering(group_state: Dictionary, delta: float) -> void:
 			continue
 		ant.position = ant.target_position
 		var carry_bonus := GameState.carry_capacity_level if queen_ant_mode else GameState.inc1_carry_total
-		ant.carried_food += int(source.call("harvest", food_per_ant_per_trip + carry_bonus))
+		var food_collected := int(source.call("harvest", food_per_ant_per_trip + carry_bonus))
+		ant.carried_food += food_collected
+		if int(source.get("food_remaining")) > 0:
+			_reinforce_food_trail(source, food_collected)
 		ant.gathered_this_trip = true
 		var gathering_multiplier := pow(0.9, GameState.inc1_gathering_time_level) if not queen_ant_mode else 1.0
 		ant.food_gather_remaining = food_gather_pause_duration * gathering_multiplier
@@ -978,20 +1185,24 @@ func _update_group_gathering(group_state: Dictionary, delta: float) -> void:
 	for ant in group_ants:
 		if ant.gathered_this_trip and ant.food_gather_remaining > 0.0:
 			ant.food_gather_remaining = maxf(0.0, ant.food_gather_remaining - delta)
-	var group_ready_to_return := true
+	var return_positions: Array = group_state["return_positions"]
+	var assigned_return_positions := return_positions.size() == group_ants.size()
 	for ant in group_ants:
-		if not ant.gathered_this_trip or ant.food_gather_remaining > 0.0:
-			group_ready_to_return = false
-			break
-	if group_ready_to_return:
-		# Keep the cluster together: wait until every ant has finished gathering,
-		# then return and resume foraging as one leader-led group.
-		group_state["phase"] = "returning"
-		_assign_return_positions(group_state, to_local(_random_queen_drop_position()))
-		for ant in group_ants:
+		if ant.gathered_this_trip and ant.food_gather_remaining <= 0.0 and not ant.is_returning_food:
+			if not assigned_return_positions:
+				_assign_return_positions(group_state, group_state["dropoff_position"])
+				return_positions = group_state["return_positions"]
+				assigned_return_positions = true
+			ant.is_returning_food = true
 			ant.has_reached_destination = false
 			ant.scatter_started_this_trip = false
 			ant.set_state(AntParticle.State.walking)
+	if assigned_return_positions:
+		_move_group_to_return_positions(group_state, delta)
+	if _all_group_ants_arrived(group_ants):
+		# Each ant returns as soon as its own gathering pause ends. The group
+		# chooses its next source after every member has delivered its cargo.
+		group_state["phase"] = "returning"
 
 
 func _update_group_return(group_state: Dictionary, delta: float) -> void:
@@ -1018,11 +1229,12 @@ func _update_orphan_return(group_state: Dictionary, delta: float) -> void:
 
 
 func _nearest_food_source(origin: Vector2, requesting_group: Dictionary) -> Node2D:
-	var nearest: Node2D
-	var nearest_distance := INF
+	var candidates: Array[Node2D] = []
+	var weights: Array[float] = []
+	var total_weight := 0.0
 	for candidate in get_tree().get_nodes_in_group("food_polygons"):
 		var source := candidate as Node2D
-		if source == null or int(source.get("food_remaining")) <= 0:
+		if not is_instance_valid(source) or int(source.get("food_remaining")) <= 0:
 			continue
 		var claimed_by_another_group := false
 		for other_candidate in worker_groups:
@@ -1035,44 +1247,89 @@ func _nearest_food_source(origin: Vector2, requesting_group: Dictionary) -> Node
 		if claimed_by_another_group:
 			continue
 		var distance := origin.distance_to(source.global_position)
-		if distance < nearest_distance:
-			nearest = source
-			nearest_distance = distance
-	return nearest
+		var source_id: int = source.get_instance_id()
+		var trail_strength := float(food_trails.get(source_id, 0.0))
+		var remaining_food := float(source.get("food_remaining"))
+		var nearby_workers := _count_workers_near_source(source)
+		var food_value := 1.0 + log(1.0 + remaining_food) * 0.35
+		var trail_value := 1.0 + trail_strength * 0.7
+		var distance_cost := 1.0 + distance / 80.0
+		var crowding_cost := 1.0 + float(nearby_workers) * 0.35
+		var weight := food_value * trail_value / (distance_cost * crowding_cost)
+		candidates.append(source)
+		weights.append(weight)
+		total_weight += weight
+	if candidates.is_empty():
+		return null
+	var choice := random.randf_range(0.0, total_weight)
+	for index in range(candidates.size()):
+		choice -= weights[index]
+		if choice <= 0.0:
+			return candidates[index]
+	return candidates.back()
+
+
+func _count_workers_near_source(source: Node2D) -> int:
+	var source_position := to_local(source.global_position)
+	var crowding_radius := 12.0 + source.scale.x * 2.0
+	return _nearby_workers(source_position, crowding_radius).size()
 
 
 func _set_idle_queens() -> void:
 	for queen in queen_ants:
+		if queen.state == AntParticle.State.walking:
+			continue
 		queen.set_state(AntParticle.State.idle)
-		queen.idle_anchor = queen.position
 		_assign_idle_target(queen)
 
 
 func _update_idle_queens(delta: float) -> void:
 	for queen in queen_ants:
+		if queen.state == AntParticle.State.walking:
+			queen.move_step(delta)
+			if queen.is_at_target(ARRIVAL_TOLERANCE):
+				queen.position = queen.target_position
+				queen.set_state(AntParticle.State.idle)
+				_assign_idle_target(queen)
+			continue
 		if queen.state == AntParticle.State.idle:
 			if queen.is_at_target(ARRIVAL_TOLERANCE):
 				_assign_idle_target(queen)
 			queen.move_step(delta)
 
 
-func _draw_colony_boundary() -> void:
-	var boundary := Polygon2D.new()
+func _draw_patrol_radius() -> void:
+	patrol_boundary = Polygon2D.new()
+	patrol_boundary.name = "PatrolRadius"
+	add_child(patrol_boundary)
+	_refresh_patrol_boundary()
+
+
+func _refresh_patrol_boundary() -> void:
+	if not is_instance_valid(patrol_boundary):
+		return
+	for old_circle in get_tree().get_nodes_in_group("patrol_circles"):
+		old_circle.queue_free()
+	var circles := queen_ants.size() if not queen_ants.is_empty() else 1
 	var vertices := PackedVector2Array()
 	var segments: Array[PackedInt32Array] = []
 	const SEGMENT_COUNT: int = 64
 	for index in range(SEGMENT_COUNT):
 		var direction := Vector2.RIGHT.rotated(TAU * index / SEGMENT_COUNT)
-		vertices.append(direction * COLONY_RADIUS)
-		vertices.append(direction * (COLONY_RADIUS - 1.0))
+		vertices.append(direction * _patrol_radius())
+		vertices.append(direction * (_patrol_radius() - 1.0))
 		var next := (index + 1) % SEGMENT_COUNT
 		segments.append(PackedInt32Array([index * 2, next * 2, next * 2 + 1, index * 2 + 1]))
-	boundary.polygon = vertices
-	boundary.polygons = segments
-	boundary.position = QUEEN_SPAWN_POSITION
-	boundary.color = Color(0.45, 0.7, 0.85, 0.45)
-	boundary.z_index = -2
-	add_child(boundary)
+	for circle_index in range(circles):
+		var circle := Polygon2D.new()
+		circle.name = "PatrolCircle_%d" % circle_index
+		circle.add_to_group("patrol_circles")
+		circle.color = Color(0.45, 0.7, 0.85, 0.45)
+		circle.z_index = -2
+		circle.position = queen_ants[circle_index].idle_anchor if circle_index < queen_ants.size() else QUEEN_SPAWN_POSITION
+		add_child(circle)
+		circle.polygon = vertices
+		circle.polygons = segments
 
 
 func _spawn_warrior(health: int) -> void:
@@ -1081,7 +1338,7 @@ func _spawn_warrior(health: int) -> void:
 	warrior.combat_health = health
 	warrior.set_state(AntParticle.State.walking)
 	warrior_ants.append(warrior)
-	_choose_warrior_destination(warrior)
+	_refresh_patrol_boundary()
 
 
 func _spawn_farmer() -> AntParticle:
@@ -1098,40 +1355,26 @@ func _warrior_max_health() -> int:
 	return WARRIOR_HEALTH + WARRIOR_HEALTH_PER_ENDURANCE_LEVEL * GameState.warrior_endurance_level
 
 
-func _choose_warrior_destination(warrior: AntParticle) -> void:
-	var saturated_points := _saturated_step_points()
-	var warrior_id := warrior.get_instance_id()
-	if saturated_points.is_empty():
-		warrior_post_positions.erase(warrior_id)
-		warrior.set_target(warrior.position)
-		return
-	var post_position: Vector2 = saturated_points[random.randi_range(0, saturated_points.size() - 1)]
-	warrior_post_positions[warrior_id] = post_position
-	var angle := random.randf_range(0.0, TAU)
-	var radius := sqrt(random.randf()) * WARRIOR_POST_WANDER_RADIUS
-	warrior.set_target(post_position + Vector2.RIGHT.rotated(angle) * radius)
-
-
-func _saturated_step_points() -> Array[Vector2]:
-	var points: Array[Vector2] = []
-	for key in step_counts:
-		if int(step_counts[key]) < STEP_GRID_MAX_COUNT:
-			continue
-		var coordinate: Vector2i = step_grid_points.get(key, Vector2i.ZERO)
-		points.append(QUEEN_SPAWN_POSITION + Vector2(coordinate.x * STEP_GRID_SPACING + coordinate.y * STEP_GRID_SPACING * 0.5, coordinate.y * STEP_GRID_ROW_HEIGHT))
-	return points
+func _patrol_radius() -> float:
+	return BASE_PATROL_RADIUS + PATROL_RADIUS_PER_LEVEL * float(GameState.warrior_patrol_radius_level)
 
 
 func _update_warriors(delta: float) -> void:
-	var saturated_points := _saturated_step_points()
 	for warrior in warrior_ants.duplicate():
 		warrior.attack_cooldown = maxf(0.0, warrior.attack_cooldown - delta)
-		var warrior_id: int = warrior.get_instance_id()
-		if not saturated_points.is_empty() and not warrior_post_positions.has(warrior_id):
-			_choose_warrior_destination(warrior)
-		var post_position: Vector2 = warrior_post_positions.get(warrior_id, warrior.position)
-		if worm != null and worm.position.distance_to(QUEEN_SPAWN_POSITION) <= COLONY_RADIUS:
-			warrior.set_target(worm.position)
+		var target_intruder: Dictionary = {}
+		var target_distance := INF
+		for intruder in intruders:
+			var intruder_node := intruder.get("node") as Node2D
+			if not is_instance_valid(intruder_node) or not _inside_any_patrol_range(intruder_node.position):
+				continue
+			var distance: float = warrior.position.distance_to(intruder_node.position)
+			if distance < target_distance:
+				target_distance = distance
+				target_intruder = intruder
+		if not target_intruder.is_empty():
+			var target_node := target_intruder.get("node") as Node2D
+			warrior.set_target(to_local(target_node.global_position))
 			if not warrior.is_at_target(ATTACK_RANGE):
 				warrior.move_step(delta)
 			if not warrior.is_at_target(ATTACK_RANGE) or warrior.attack_cooldown > 0.0:
@@ -1139,27 +1382,91 @@ func _update_warriors(delta: float) -> void:
 
 			warrior.attack_cooldown = ATTACK_INTERVAL
 			warrior.combat_health -= 1
-			worm_health -= WARRIOR_DAMAGE + GameState.warrior_damage_level
-			if worm_health <= 0:
-				_drop_intruder_protein()
+			target_intruder["health"] = int(target_intruder.get("health", WORM_HEALTH)) - WARRIOR_DAMAGE - GameState.warrior_damage_level
+			if int(target_intruder["health"]) <= 0:
+				_drop_intruder_protein(target_intruder)
 			if warrior.combat_health <= 0:
 				warrior_ants.erase(warrior)
-				warrior_post_positions.erase(warrior_id)
 				warrior.queue_free()
 				GameState.warrior_count = warrior_ants.size()
 				GameState.economy_changed.emit()
 			save_colony()
 			continue
 
-		if saturated_points.is_empty():
-			warrior_post_positions.erase(warrior_id)
-			warrior.set_target(warrior.position)
-			continue
-
-		warrior.set_target(post_position)
-		warrior.move_step(delta)
 		if warrior.is_at_target(ARRIVAL_TOLERANCE):
-			_choose_warrior_destination(warrior)
+			_assign_warrior_patrol_target(warrior)
+		warrior.set_state(AntParticle.State.walking)
+		warrior.move_step(delta)
+
+
+func _assign_warrior_patrol_target(warrior: AntParticle) -> void:
+	var center := _nearest_queen_position(warrior.position)
+	var angle := random.randf_range(0.0, TAU)
+	var radius := sqrt(random.randf()) * _patrol_radius()
+	warrior.set_target(center + Vector2.RIGHT.rotated(angle) * radius)
+
+
+func _inside_any_patrol_range(point: Vector2) -> bool:
+	for queen in queen_ants:
+		if point.distance_to(queen.idle_anchor) <= _patrol_radius():
+			return true
+	return point.distance_to(QUEEN_SPAWN_POSITION) <= _patrol_radius()
+
+
+func _nearest_queen_position(point: Vector2) -> Vector2:
+	var nearest := QUEEN_SPAWN_POSITION
+	var nearest_distance := point.distance_to(nearest)
+	for queen in queen_ants:
+		var distance := point.distance_to(queen.idle_anchor)
+		if distance < nearest_distance:
+			nearest = queen.idle_anchor
+			nearest_distance = distance
+	return nearest
+
+
+func _queen_drop_position(index: int) -> Vector2:
+	if index <= 0:
+		return QUEEN_SPAWN_POSITION
+	var spacing := _patrol_radius() * (2.0 - QUEEN_RANGE_OVERLAP)
+	var ring := 1
+	var ring_start := 1
+	while index >= ring_start + 6 * ring:
+		ring_start += 6 * ring
+		ring += 1
+	var offset_index := index - ring_start
+	var side := floori(float(offset_index) / float(ring))
+	var step := offset_index % ring
+	var axial := Vector2.RIGHT.rotated(PI / 3.0 * float(side)) * float(ring)
+	var next_axial := Vector2.RIGHT.rotated(PI / 3.0 * float((side + 1) % 6)) * float(ring)
+	var lattice := axial.lerp(next_axial, float(step) / float(ring))
+	return QUEEN_SPAWN_POSITION + lattice * spacing
+
+
+func _next_queen_drop_position() -> Vector2:
+	for index in range(maxi(10, queen_ants.size() + 1)):
+		var candidate := _queen_drop_position(index)
+		var occupied := false
+		for queen in queen_ants:
+			if queen.idle_anchor.distance_to(candidate) < 1.0:
+				occupied = true
+				break
+		if not occupied:
+			return candidate
+	return _queen_drop_position(queen_ants.size())
+
+
+func _queen_adjacent_spawn_position(destination: Vector2) -> Vector2:
+	if queen_ants.is_empty():
+		return destination
+	var nearest_queen := queen_ants[0]
+	var nearest_distance := nearest_queen.position.distance_squared_to(destination)
+	for queen in queen_ants:
+		var distance := queen.position.distance_squared_to(destination)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_queen = queen
+	var angle := random.randf_range(0.0, TAU)
+	return nearest_queen.position + Vector2.RIGHT.rotated(angle) * 8.0
 
 
 func _update_farmers(delta: float) -> void:
@@ -1169,10 +1476,11 @@ func _update_farmers(delta: float) -> void:
 			continue
 		if farmer.carried_proteins > 0:
 			farmer.set_state(AntParticle.State.walking)
-			farmer.set_target(QUEEN_SPAWN_POSITION)
+			var farmer_dropoff: Vector2 = farmer.forage_return_position
+			farmer.set_target(farmer_dropoff)
 			farmer.move_step(delta)
-			if farmer.position.distance_to(QUEEN_SPAWN_POSITION) <= ARRIVAL_TOLERANCE:
-				farmer.position = QUEEN_SPAWN_POSITION
+			if farmer.position.distance_to(farmer_dropoff) <= ARRIVAL_TOLERANCE:
+				farmer.position = farmer_dropoff
 				GameState.add_proteins(farmer.carried_proteins)
 				farmer.carried_proteins = 0
 				farmer.set_state(AntParticle.State.idle)
@@ -1192,7 +1500,8 @@ func _update_farmers(delta: float) -> void:
 				farmer.carried_proteins += int(drop.call("harvest", 1))
 				farmer.food_source = null
 				if farmer.carried_proteins > 0:
-					farmer.set_target(QUEEN_SPAWN_POSITION)
+					farmer.forage_return_position = _nearest_queen_position(farmer.position)
+					farmer.set_target(farmer.forage_return_position)
 					save_colony()
 			continue
 		farmer.set_state(AntParticle.State.idle)
@@ -1224,69 +1533,111 @@ func _nearest_unclaimed_protein_drop(farmer: AntParticle) -> Node2D:
 	return nearest
 
 
-func _schedule_worm() -> void:
+func _schedule_intruder() -> void:
 	worm_spawn_remaining = random.randf_range(12.0, 20.0)
 
 
 func _update_worm_spawn(delta: float) -> void:
-	if worm != null:
-		worm.position += worm_travel_direction * WORM_SPEED * delta
-		if worm_sprite != null and worm_sprite.texture == WORM_TEXTURE:
-			worm_flip_remaining -= delta
-			if worm_flip_remaining <= 0.0:
-				worm_sprite.flip_h = not worm_sprite.flip_h
-				worm_flip_remaining = random.randf_range(WORM_FLIP_INTERVAL_MIN, WORM_FLIP_INTERVAL_MAX)
-		if (worm.position - worm_exit_position).dot(worm_travel_direction) >= 0.0:
-			worm.position = worm_exit_position
-			worm.queue_free()
-			worm = null
-			worm_sprite = null
-			_schedule_worm()
-		return
-	worm_spawn_remaining -= delta
+	for intruder_index in range(intruders.size() - 1, -1, -1):
+		var intruder: Dictionary = intruders[intruder_index]
+		var node := intruder.get("node") as Node2D
+		if not is_instance_valid(node):
+			intruders.remove_at(intruder_index)
+			continue
+		var direction: Vector2 = intruder.get("direction", Vector2.ZERO)
+		node.position += direction * WORM_SPEED * delta
+		for queen in queen_ants.duplicate():
+			if not is_instance_valid(queen) or queen.is_dead:
+				continue
+			if node.position.distance_to(queen.position) > QUEEN_ATTACK_RANGE:
+				continue
+			var damage_cooldown := float(intruder.get("queen_attack_cooldown", 0.0)) - delta
+			if damage_cooldown <= 0.0:
+				queen.combat_health -= 1
+				damage_cooldown = ATTACK_INTERVAL
+				if queen.combat_health <= 0:
+					queen_ants.erase(queen)
+					queen.queue_free()
+					GameState.queen_count = queen_ants.size()
+					_refresh_patrol_boundary()
+					GameState.economy_changed.emit()
+					save_colony()
+			intruder["queen_attack_cooldown"] = damage_cooldown
+			break
+		var sprite := intruder.get("sprite") as Sprite2D
+		if is_instance_valid(sprite) and sprite.texture == WORM_TEXTURE:
+			var flip_remaining := float(intruder.get("flip_remaining", 0.0)) - delta
+			if flip_remaining <= 0.0:
+				sprite.flip_h = not sprite.flip_h
+				flip_remaining = random.randf_range(WORM_FLIP_INTERVAL_MIN, WORM_FLIP_INTERVAL_MAX)
+			intruder["flip_remaining"] = flip_remaining
+		var exit_position: Vector2 = intruder.get("exit_position", node.position)
+		if (node.position - exit_position).dot(direction) >= 0.0:
+			node.position = exit_position
+			node.queue_free()
+			intruders.remove_at(intruder_index)
 	if worm_spawn_remaining > 0.0:
+		worm_spawn_remaining -= delta
+	if worm_spawn_remaining > 0.0:
+		return
+	var max_intruders := 1 + GameState.warrior_patrol_radius_level
+	if intruders.size() >= max_intruders:
 		return
 
 	var intruder_textures: Array[Texture2D] = [BEETLE_TEXTURE, LADYBUG_TEXTURE, WORM_TEXTURE]
 	var intruder_texture: Texture2D = intruder_textures[random.randi_range(0, intruder_textures.size() - 1)]
-	worm = Node2D.new()
-	worm.name = "Intruder"
-	worm_sprite = Sprite2D.new()
-	worm_sprite.name = "Sprite"
-	worm_sprite.texture = intruder_texture
-	worm_sprite.centered = true
-	worm_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	worm_sprite.rotation = PI * 0.5
-	worm_sprite.scale = Vector2.ONE * (INTRUDER_LENGTH / float(intruder_texture.get_height()))
-	worm.add_child(worm_sprite)
-	worm_flip_remaining = random.randf_range(WORM_FLIP_INTERVAL_MIN, WORM_FLIP_INTERVAL_MAX)
+	var intruder_node := Node2D.new()
+	intruder_node.name = "Intruder"
+	var intruder_sprite := Sprite2D.new()
+	intruder_sprite.name = "Sprite"
+	intruder_sprite.texture = intruder_texture
+	intruder_sprite.centered = true
+	intruder_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	intruder_sprite.rotation = PI * 0.5
+	intruder_sprite.scale = Vector2.ONE * (INTRUDER_LENGTH / float(intruder_texture.get_height()))
+	intruder_node.add_child(intruder_sprite)
 	var travel_angle := random.randf_range(0.0, TAU)
-	worm_travel_direction = Vector2.RIGHT.rotated(travel_angle)
-	var perpendicular := worm_travel_direction.orthogonal()
-	var lane_offset := random.randf_range(-COLONY_RADIUS * WORM_LANE_OFFSET_FRACTION, COLONY_RADIUS * WORM_LANE_OFFSET_FRACTION)
-	var half_chord := sqrt(COLONY_RADIUS * COLONY_RADIUS - lane_offset * lane_offset)
-	var center_position := QUEEN_SPAWN_POSITION + perpendicular * lane_offset
-	worm.position = center_position - worm_travel_direction * (half_chord + WORM_SPAWN_MARGIN)
-	worm_exit_position = center_position + worm_travel_direction * (half_chord + WORM_SPAWN_MARGIN)
-	worm.rotation = travel_angle
-	worm_health = WORM_HEALTH
-	add_child(worm)
+	var travel_direction := Vector2.RIGHT.rotated(travel_angle)
+	var perpendicular := travel_direction.orthogonal()
+	var patrol_radius := _patrol_radius()
+	var lane_offset := random.randf_range(-patrol_radius * WORM_LANE_OFFSET_FRACTION, patrol_radius * WORM_LANE_OFFSET_FRACTION)
+	var half_chord := sqrt(patrol_radius * patrol_radius - lane_offset * lane_offset)
+	var intruder_center := queen_ants[random.randi_range(0, queen_ants.size() - 1)].idle_anchor if not queen_ants.is_empty() else QUEEN_SPAWN_POSITION
+	var center_position := intruder_center + perpendicular * lane_offset
+	var start_position := center_position - travel_direction * (half_chord + WORM_SPAWN_MARGIN)
+	var exit_position := center_position + travel_direction * (half_chord + WORM_SPAWN_MARGIN)
+	intruder_node.position = start_position
+	intruder_node.rotation = travel_angle
+	add_child(intruder_node)
+	intruders.append({
+		"node": intruder_node,
+		"sprite": intruder_sprite,
+		"health": WORM_HEALTH,
+	"queen_attack_cooldown": 0.0,
+		"flip_remaining": random.randf_range(WORM_FLIP_INTERVAL_MIN, WORM_FLIP_INTERVAL_MAX),
+		"direction": travel_direction,
+		"exit_position": exit_position,
+	})
+	_schedule_intruder()
 
 
-func _drop_intruder_protein() -> void:
-	var drop_position := worm.global_position
+func _drop_intruder_protein(intruder: Dictionary) -> void:
+	var intruder_node := intruder.get("node") as Node2D
+	if not is_instance_valid(intruder_node):
+		intruders.erase(intruder)
+		return
+	var drop_position := intruder_node.global_position
 	var drop := FOOD_DROP_SCENE.instantiate() as Polygon2D
 	food_sources_container.add_child(drop)
 	drop.position = food_sources_container.to_local(drop_position)
 	drop.call("initialize_protein", INTRUDER_DROP_PROTEINS)
-
-	worm.queue_free()
-	worm = null
-	worm_sprite = null
-	_schedule_worm()
+	intruder_node.queue_free()
+	intruders.erase(intruder)
 
 
 func purchase_warrior() -> bool:
+	if queen_ants.is_empty():
+		return false
 	if worker_ants.size() < DEFENDER_UNLOCK_WORKERS:
 		return false
 	if not GameState.spend_food(WARRIOR_COST):
@@ -1299,6 +1650,8 @@ func purchase_warrior() -> bool:
 
 
 func purchase_farmer() -> bool:
+	if queen_ants.is_empty():
+		return false
 	if not GameState.farmer_unlocked:
 		return false
 	if not GameState.spend_food(GameState.farmer_cost):
@@ -1310,7 +1663,10 @@ func purchase_farmer() -> bool:
 
 
 func save_colony() -> void:
+	var queen_health: Array[int] = []
 	var warrior_health: Array[int] = []
+	for queen in queen_ants:
+		queen_health.append(queen.combat_health)
 	for warrior in warrior_ants:
 		warrior_health.append(warrior.combat_health)
 	var worker_lifetimes: Array[float] = []
@@ -1326,7 +1682,72 @@ func save_colony() -> void:
 			var source_state: Dictionary = source.call("save_state")
 			if not source_state.is_empty():
 				food_source_states.append(source_state)
-	GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), farmer_carries, warrior_health, step_counts, step_grid_colliders, worker_trail_overlay.saved_paint_state(), 3, worker_lifetimes, food_source_states)
+	var ant_positions := {
+		"queens": _serialize_ant_positions(queen_ants),
+		"workers": _serialize_ant_positions(worker_ants),
+		"warriors": _serialize_ant_positions(warrior_ants),
+		"farmers": _serialize_ant_positions(farmer_ants),
+	}
+	var scent_fields := {
+		"food_routes": _serialize_scent_field(food_route_trails),
+		"home_routes": _serialize_scent_field(home_route_trails),
+		"danger_routes": _serialize_scent_field(danger_route_trails),
+		"exploration": _serialize_scent_field(exploration_visits),
+	}
+	GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), farmer_carries, warrior_health, worker_lifetimes, food_source_states, ant_positions, scent_fields, queen_health)
+
+
+func _serialize_ant_positions(ants: Array[AntParticle]) -> Array:
+	var positions: Array = []
+	for ant in ants:
+		if is_instance_valid(ant) and not ant.is_dead:
+			positions.append([ant.position.x, ant.position.y])
+	return positions
+
+
+func _restore_ant_positions(role: String, ants: Array[AntParticle]) -> void:
+	if not GameState.has_saved_game or GameState.saved_snapshot_mode != queen_ant_mode:
+		return
+	var positions: Variant = GameState.saved_ant_positions.get(role, [])
+	if not positions is Array:
+		return
+	for index in range(mini(ants.size(), positions.size())):
+		var saved_position: Variant = positions[index]
+		if not saved_position is Array or saved_position.size() < 2:
+			continue
+		var ant := ants[index]
+		ant.position = Vector2(float(saved_position[0]), float(saved_position[1]))
+		ant.target_position = ant.position
+		ant.idle_anchor = ant.position
+		if role == "workers":
+			ant.forage_last_check_position = ant.position
+
+
+func _serialize_scent_field(field: Dictionary) -> Array:
+	var entries: Array = []
+	for key in field:
+		var cell: Vector2i = key
+		entries.append([cell.x, cell.y, float(field[cell])])
+	return entries
+
+
+func _restore_scent_fields(saved_fields: Dictionary) -> void:
+	var field_names := {
+		"food_routes": food_route_trails,
+		"home_routes": home_route_trails,
+		"danger_routes": danger_route_trails,
+		"exploration": exploration_visits,
+	}
+	for field_name in field_names:
+		var entries: Variant = saved_fields.get(field_name, [])
+		if not entries is Array:
+			continue
+		var field: Dictionary = field_names[field_name]
+		for entry in entries:
+			if entry is Array and entry.size() >= 3:
+				var strength := clampf(float(entry[2]), 0.0, 8.0)
+				if strength >= 0.02:
+					field[Vector2i(int(entry[0]), int(entry[1]))] = strength
 
 
 func _assign_idle_target(ant: AntParticle) -> void:
@@ -1351,7 +1772,13 @@ func _spawn_initial_food_sources() -> void:
 func _spawn_food_source_from_state(state: Dictionary) -> bool:
 	var object_kind := str(state.get("kind", "source"))
 	var saved_position := Vector2(float(state.get("x", 0.0)), float(state.get("y", 0.0)))
-	if object_kind in ["drop", "protein"]:
+	if object_kind == "twig":
+		var twig := TWIG_COLLECTIBLE_SCENE.instantiate() as Area2D
+		twig.position = saved_position
+		twig.connect("collected", _on_twig_collectible_collected.bind(twig))
+		food_sources_container.add_child(twig)
+		return false
+	if object_kind in ["drop", "protein", "leaf"]:
 		if int(state.get("food_remaining", 0)) <= 0:
 			return false
 		var drop := FOOD_DROP_SCENE.instantiate() as Polygon2D
@@ -1361,6 +1788,8 @@ func _spawn_food_source_from_state(state: Dictionary) -> bool:
 			tint = Color(float(tint_values[0]), float(tint_values[1]), float(tint_values[2]), float(tint_values[3]))
 		if object_kind == "protein":
 			drop.call("initialize_protein", maxi(1, int(state.get("food_remaining", 0))))
+		elif object_kind == "leaf":
+			drop.call("initialize_leaf", maxi(1, int(state.get("food_remaining", 0))))
 		else:
 			drop.call("initialize", maxi(1, int(state.get("food_remaining", 0))), tint, maxf(0.1, float(state.get("size", 1.0))), bool(state.get("player_collectible", false)))
 		drop.position = saved_position
@@ -1387,78 +1816,43 @@ func _spawn_food_source() -> void:
 		source.call("initialize", random, 1.0 + 0.25 * GameState.food_efficiency_level, 0)
 	else:
 		source.call("initialize", random, 1.0, GameState.inc1_source_size_level * 25)
-	var source_radius: float = source.scale.x
-	var fallback_position := Vector2.ZERO
-	var best_clearance := -INF
-	for _attempt in range(FOOD_SOURCE_POSITION_ATTEMPTS):
-		var angle := random.randf_range(0.0, TAU)
-		var radius := random.randf_range(food_search_range * 0.45, food_search_range)
-		var candidate := Vector2.RIGHT.rotated(angle) * radius
-		if _is_food_source_position_allowed(candidate, source_radius):
-			source.position = candidate
-			source.connect("depleted", _on_food_source_depleted)
-			food_sources_container.add_child(source)
-			return
-		var clearance := _food_source_position_clearance(candidate, source_radius)
-		if clearance > best_clearance:
-			best_clearance = clearance
-			fallback_position = candidate
-	# A saturated colony can eventually cover every eligible location. Keep the
-	# food loop alive by using the least obstructed sampled position as a fallback.
-	if best_clearance > -INF:
-		push_warning("No food source position was clear of fully stepped grid points; using the best available position.")
-		source.position = fallback_position
-		source.connect("depleted", _on_food_source_depleted)
-		food_sources_container.add_child(source)
-	else:
-		push_warning("Could not sample a food source position.")
-		source.free()
-
-
-func _is_food_source_position_allowed(candidate: Vector2, source_radius: float) -> bool:
-	return _food_source_position_clearance(candidate, source_radius) >= 0.0
-
-
-func _food_source_position_clearance(candidate: Vector2, source_radius: float) -> float:
-	var minimum_clearance := INF
-	var exclusion_radius := STEP_GRID_STEP_RADIUS + source_radius + SATURATED_POINT_FOOD_CLEARANCE
-	for key in step_counts:
-		if int(step_counts[key]) < STEP_GRID_MAX_COUNT:
-			continue
-		var coordinate: Vector2i = step_grid_points.get(key, Vector2i.ZERO)
-		var point := QUEEN_SPAWN_POSITION + Vector2(coordinate.x * STEP_GRID_SPACING + coordinate.y * STEP_GRID_SPACING * 0.5, coordinate.y * STEP_GRID_ROW_HEIGHT)
-		minimum_clearance = minf(minimum_clearance, candidate.distance_to(point) - exclusion_radius)
-	return minimum_clearance
+	var angle := random.randf_range(0.0, TAU)
+	var progression_range := food_search_range * (1.0 + sqrt(float(worker_ants.size()) / 10.0))
+	var radius := random.randf_range(progression_range * 0.45, progression_range)
+	source.position = Vector2.RIGHT.rotated(angle) * radius
+	source.connect("depleted", _on_food_source_depleted)
+	food_sources_container.add_child(source)
 
 
 func _on_food_source_depleted(source: Node2D) -> void:
+	food_trails.erase(source.get_instance_id())
 	if random.randi_range(1, SUPER_FOOD_DROP_CHANCE_OUT_OF) <= SUPER_FOOD_DROP_CHANCE_IN:
 		_spawn_super_food(source)
+	if random.randi_range(1, TWIG_DROP_CHANCE_OUT_OF) <= TWIG_DROP_CHANCE_IN:
+		_spawn_twig_collectible(source)
 	_spawn_food_source()
 	_redirect_workers_from_depleted_source(source)
 
 
 func _redirect_workers_from_depleted_source(source: Node2D) -> void:
-	var interrupted_groups: Array = []
-	for group_state in worker_groups:
-		if (group_state["phase"] == "outbound" or group_state["phase"] == "gathering") and group_state["food_source"] == source:
-			interrupted_groups.append(group_state)
-	for group_state in interrupted_groups:
-		worker_groups.erase(group_state)
-		var interrupted_ants: Array = group_state["ants"].duplicate()
-		group_state["ants"].clear()
-		for ant in interrupted_ants:
-			if group_state["phase"] == "gathering":
-				_return_worker_after_gather_source_depletion(ant)
-			else:
-				_reassign_worker_after_source_depletion(ant)
-	_rebalance_worker_groups()
+	for ant in worker_ants:
+		if ant.food_source != source:
+			continue
+		ant.food_source = null
+		if ant.carried_food > 0:
+			_begin_worker_return(ant)
+		else:
+			ant.forage_state = "exploring"
+			ant.forage_commitment = 0.0
+			ant.forage_decision_remaining = 0.0
+			ant.forage_explore_remaining = 0.0
 
 
 func _reassign_worker_after_source_depletion(ant: AntParticle) -> void:
 	ant.has_reached_destination = false
 	ant.scatter_started_this_trip = false
 	ant.gathered_this_trip = false
+	ant.is_returning_food = false
 	var group_state := _group_for_new_worker(ant.global_position)
 	if group_state.is_empty():
 		ant.set_state(AntParticle.State.idle)
@@ -1469,33 +1863,8 @@ func _reassign_worker_after_source_depletion(ant: AntParticle) -> void:
 
 func _attach_worker_to_group(ant: AntParticle, group_state: Dictionary) -> void:
 	var group_ants: Array = group_state["ants"]
-	group_ants.append(ant)
-	if group_ants.size() == 1:
-		_start_worker_group_foraging(group_state)
-		return
-	match group_state["phase"]:
-		"outbound", "scouting":
-			ant.has_reached_destination = false
-			ant.set_target(group_state["destination"])
-			ant.set_state(AntParticle.State.walking)
-		"returning":
-			_assign_return_positions(group_state, group_state["destination"])
-			for member in group_ants:
-				member.has_reached_destination = false
-				member.set_state(AntParticle.State.walking)
-		"gathering":
-			if ant.gathered_this_trip:
-				ant.set_state(AntParticle.State.gathering)
-			else:
-				var current_source := group_state["food_source"] as Node2D
-				if is_instance_valid(current_source):
-					_assign_gathering_target(ant, current_source)
-				else:
-					_start_worker_group_foraging(group_state)
-		"waiting":
-			_start_worker_group_foraging(group_state)
-		_:
-			_start_worker_group_foraging(group_state)
+	if not group_ants.has(ant):
+		group_ants.append(ant)
 
 
 func _return_worker_after_gather_source_depletion(ant: AntParticle) -> void:
@@ -1511,6 +1880,7 @@ func _return_worker_after_gather_source_depletion(ant: AntParticle) -> void:
 	return_group["phase"] = "orphan_return"
 	_assign_return_positions(return_group, to_local(_random_queen_drop_position()))
 	ant.has_reached_destination = false
+	ant.is_returning_food = true
 	ant.set_state(AntParticle.State.walking)
 
 
@@ -1519,6 +1889,8 @@ func _on_food_drop_depleted(_drop: Node2D) -> void:
 
 
 func purchase_worker() -> bool:
+	if queen_ants.is_empty():
+		return false
 	if queen_ant_mode:
 		if not GameState.spend_food(GameState.worker_cost):
 			return false
@@ -1540,22 +1912,23 @@ func purchase_queen() -> bool:
 		return false
 	GameState.queen_protein_cost = GameState.next_cost(GameState.queen_protein_cost, 5.0)
 	var queen := _create_ant(AntParticle.AntType.QUEEN)
-	queen.position = QUEEN_SPAWN_POSITION
+	var dropoff_position := _next_queen_drop_position()
+	queen.position = _queen_adjacent_spawn_position(dropoff_position)
+	queen.idle_anchor = dropoff_position
+	queen.combat_health = QUEEN_HEALTH
 	queen_ants.append(queen)
-	queen.set_state(AntParticle.State.idle)
-	queen.idle_anchor = queen.position
-	_assign_idle_target(queen)
+	queen.set_target(dropoff_position)
+	queen.set_state(AntParticle.State.walking)
 	_rebalance_worker_groups()
+	_refresh_patrol_boundary()
 	GameState.queen_count = queen_ants.size()
 	GameState.economy_changed.emit()
 	return true
 
 
 func purchase_upgrade(upgrade: String) -> bool:
-	if upgrade in ["warrior_damage", "warrior_endurance", "warrior_training"]:
+	if upgrade in ["warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]:
 		return _purchase_warrior_upgrade(upgrade)
-	if upgrade == "worker_dig_speed" and queen_ant_mode and GameState.speed_level <= 0:
-		return false
 	if not queen_ant_mode:
 		return _purchase_incremental_upgrade(upgrade)
 	var cost: int
@@ -1565,7 +1938,6 @@ func purchase_upgrade(upgrade: String) -> bool:
 		"speed": cost = GameState.speed_cost
 		"food_efficiency": cost = GameState.food_efficiency_cost
 		"worker_lifetime": cost = GameState.worker_lifetime_cost
-		"worker_dig_speed": cost = GameState.worker_dig_speed_cost
 		_: return false
 	if not GameState.spend_food(cost):
 		return false
@@ -1591,16 +1963,11 @@ func purchase_upgrade(upgrade: String) -> bool:
 			GameState.worker_lifetime_cost = GameState.next_cost(cost, 1.15)
 			for worker in worker_ants:
 				worker.lifetime_remaining += 10.0
-		"worker_dig_speed":
-			GameState.worker_dig_speed_level += 1
-			GameState.worker_dig_speed_cost = GameState.next_cost(cost, 1.5)
 	GameState.economy_changed.emit()
 	return true
 
 
 func _purchase_incremental_upgrade(upgrade: String) -> bool:
-	if upgrade == "worker_dig_speed" and GameState.inc1_speed_level <= 0:
-		return false
 	var cost: int
 	match upgrade:
 		"carry_capacity": cost = GameState.inc1_carry_cost
@@ -1609,7 +1976,6 @@ func _purchase_incremental_upgrade(upgrade: String) -> bool:
 		"queen": cost = GameState.queen_protein_cost
 		"food_source_amount": cost = GameState.inc1_source_amount_cost
 		"gathering_time": cost = GameState.inc1_gathering_time_cost
-		"worker_dig_speed": cost = GameState.worker_dig_speed_cost
 		_: return false
 	if upgrade == "queen" and queen_ants.size() >= 10:
 		return false
@@ -1645,13 +2011,16 @@ func _purchase_incremental_upgrade(upgrade: String) -> bool:
 				source.call("increase_food_capacity", 25)
 		"queen":
 			var queen := _create_ant(AntParticle.AntType.QUEEN)
-			queen.position = QUEEN_SPAWN_POSITION
+			var dropoff_position := _next_queen_drop_position()
+			queen.position = _queen_adjacent_spawn_position(dropoff_position)
+			queen.idle_anchor = dropoff_position
+			queen.combat_health = QUEEN_HEALTH
 			queen_ants.append(queen)
-			queen.set_state(AntParticle.State.idle)
-			queen.idle_anchor = queen.position
-			_assign_idle_target(queen)
+			queen.set_target(dropoff_position)
+			queen.set_state(AntParticle.State.walking)
 			GameState.inc1_queen_level = queen_ants.size() - 1
 			GameState.queen_count = queen_ants.size()
+			_refresh_patrol_boundary()
 			_split_largest_worker_group()
 		"food_source_amount":
 			GameState.inc1_source_amount_level += 1
@@ -1660,9 +2029,6 @@ func _purchase_incremental_upgrade(upgrade: String) -> bool:
 		"gathering_time":
 			GameState.inc1_gathering_time_level += 1
 			GameState.inc1_gathering_time_cost = GameState.next_cost(cost, 1.4)
-		"worker_dig_speed":
-			GameState.worker_dig_speed_level += 1
-			GameState.worker_dig_speed_cost = GameState.next_cost(cost, 1.5)
 	GameState.economy_changed.emit()
 	return true
 
@@ -1684,6 +2050,10 @@ func _purchase_warrior_upgrade(upgrade: String) -> bool:
 			if GameState.warrior_training_level >= 5:
 				return false
 			cost = GameState.warrior_training_cost
+		"warrior_patrol_radius":
+			if GameState.warrior_patrol_radius_level >= MAX_PATROL_RADIUS_LEVEL:
+				return false
+			cost = GameState.warrior_patrol_radius_cost
 		_:
 			return false
 	if not GameState.spend_food(cost):
@@ -1702,5 +2072,9 @@ func _purchase_warrior_upgrade(upgrade: String) -> bool:
 			GameState.warrior_training_cost = GameState.next_cost(cost, 1.7)
 			for warrior in warrior_ants:
 				warrior.move_speed = _move_speed_for_type(warrior.ant_type)
+		"warrior_patrol_radius":
+			GameState.warrior_patrol_radius_level += 1
+			GameState.warrior_patrol_radius_cost = GameState.next_cost(cost, 1.7)
+			_refresh_patrol_boundary()
 	GameState.economy_changed.emit()
 	return true
