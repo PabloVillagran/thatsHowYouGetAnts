@@ -11,6 +11,8 @@ var player_collectible: bool = false
 var pickup_completed: bool = false
 var pickup_area: Area2D
 var pickup_shape: CircleShape2D
+var last_pickup_zoom: float = -1.0
+var last_pickup_world_scale: float = -1.0
 var collectible_kind: String = "drop"
 
 
@@ -68,7 +70,12 @@ func _process(_delta: float) -> void:
 	if active_camera == null:
 		return
 	var world_scale := maxf(global_scale.x, 0.001)
-	pickup_shape.radius = 24.0 / (world_scale * maxf(active_camera.zoom.x, 0.001))
+	var camera_zoom := maxf(active_camera.zoom.x, 0.001)
+	if is_equal_approx(camera_zoom, last_pickup_zoom) and is_equal_approx(world_scale, last_pickup_world_scale):
+		return
+	last_pickup_zoom = camera_zoom
+	last_pickup_world_scale = world_scale
+	pickup_shape.radius = 24.0 / (world_scale * camera_zoom)
 
 
 func _on_pickup_input(_viewport: Node, event: InputEvent, _shape_index: int) -> void:

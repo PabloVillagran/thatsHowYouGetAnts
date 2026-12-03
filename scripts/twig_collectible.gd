@@ -3,12 +3,17 @@ extends Area2D
 signal collected
 
 const TWIG_TEXTURE: Texture2D = preload("res://assets/Collectibles/Twig.png")
-const VISUAL_DIAMETER: float = 34.0
+const VISUAL_DIAMETER: float = 40.0
+const BASE_SCREEN_SIZE: float = 20.0
+const MIN_SCREEN_SIZE: float = 30.0
 const MIN_TOUCH_DIAMETER: float = 48.0
+const SIZE_FACTOR_PER_ZOOM: float = 0.2
 
 var pickup_shape: CircleShape2D
 var pickup_completed: bool = false
 var rotation_elapsed: float = 0.0
+var last_scale_zoom: float = -1.0
+var last_scale_parent_scale: float = -1.0
 
 
 func _ready() -> void:
@@ -20,6 +25,7 @@ func _ready() -> void:
 	visual.texture = TWIG_TEXTURE
 	visual.centered = true
 	visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	visual.scale = Vector2.ONE * (VISUAL_DIAMETER / float(maxi(TWIG_TEXTURE.get_width(), TWIG_TEXTURE.get_height())))
 	visual.z_index = 1
 	add_child(visual)
 	var collision := CollisionShape2D.new()
@@ -44,9 +50,15 @@ func _update_screen_scale() -> void:
 	var parent_scale := 1.0
 	if get_parent() is Node2D:
 		parent_scale = maxf((get_parent() as Node2D).global_scale.x, 0.001)
-	var scale_factor := VISUAL_DIAMETER / (float(maxi(TWIG_TEXTURE.get_width(), TWIG_TEXTURE.get_height())) * parent_scale * zoom)
+	if is_equal_approx(zoom, last_scale_zoom) and is_equal_approx(parent_scale, last_scale_parent_scale):
+		return
+	last_scale_zoom = zoom
+	last_scale_parent_scale = parent_scale
+	var screen_size := maxf(MIN_SCREEN_SIZE, BASE_SCREEN_SIZE * pow(SIZE_FACTOR_PER_ZOOM, zoom - 1.0))
+	var scale_factor := screen_size / (VISUAL_DIAMETER * parent_scale * zoom)
 	scale = Vector2.ONE * scale_factor
-	pickup_shape.radius = MIN_TOUCH_DIAMETER / (2.0 * scale_factor * parent_scale * zoom)
+	var touch_diameter := maxf(MIN_TOUCH_DIAMETER, screen_size)
+	pickup_shape.radius = touch_diameter / (2.0 * scale_factor * parent_scale * zoom)
 	if not visible:
 		visible = true
 		input_pickable = true

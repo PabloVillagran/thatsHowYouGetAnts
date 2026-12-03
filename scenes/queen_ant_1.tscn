@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/GUI/FreeDemo.png" id="11_ui_atlas"]
 
@@ -10,6 +10,10 @@
 [ext_resource type="Script" path="res://scripts/return_to_menu_button.gd" id="7_menu_button"]
 [ext_resource type="Script" path="res://scripts/recenter_button.gd" id="8_recenter_button"]
 [ext_resource type="Script" path="res://scripts/purchase_list_toggle.gd" id="10_purchase_toggle"]
+[ext_resource type="Texture2D" path="res://assets/Backgrounds/Grass.png" id="12_grass"]
+[ext_resource type="Shader" path="res://shaders/soil_background.gdshader" id="13_soil_shader"]
+[ext_resource type="Script" path="res://scripts/soil_background.gd" id="14_soil_background"]
+[ext_resource type="Script" path="res://scripts/skin_menu.gd" id="15_skin_menu"]
 
 [sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
 atlas = ExtResource("11_ui_atlas")
@@ -51,7 +55,25 @@ texture_margin_top = 7.0
 texture_margin_right = 8.0
 texture_margin_bottom = 7.0
 
+[sub_resource type="ShaderMaterial" id="SoilBackgroundMaterial"]
+shader = ExtResource("13_soil_shader")
+shader_parameter/background_texture = ExtResource("12_grass")
+shader_parameter/texture_world_size = 125.4
+
 [node name="QueenAnt1" type="Node2D"]
+
+[node name="SoilBackground" type="CanvasLayer" parent="."]
+layer = -1
+script = ExtResource("14_soil_background")
+
+[node name="SoilTexture" type="ColorRect" parent="SoilBackground"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("SoilBackgroundMaterial")
 
 [node name="AntSource" parent="." instance=ExtResource("1_source")]
 queen_ant_mode = true
@@ -63,6 +85,7 @@ position = Vector2(360, 640)
 script = ExtResource("2_camera")
 
 [node name="UI" type="CanvasLayer" parent="."]
+script = ExtResource("15_skin_menu")
 
 [node name="FoodAmountPanel" type="Panel" parent="UI"]
 anchors_preset = 10

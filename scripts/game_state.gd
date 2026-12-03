@@ -3,6 +3,7 @@ extends Node
 signal food_changed(amount: int)
 signal proteins_changed(amount: int)
 signal economy_changed
+signal background_skin_changed(skin_id: String)
 
 const QUEEN_FOOD_INTERVAL: float = 5.0
 const STARTING_FOOD: int = 250
@@ -19,6 +20,12 @@ const SAVE_PATH: String = "user://game_state.json"
 const SAVE_TEMP_PATH: String = "user://game_state.json.tmp"
 const AUTOSAVE_INTERVAL: float = 10.0
 const MAX_OFFLINE_SECONDS: float = 86400.0
+const BACKGROUND_TEXTURES: Dictionary = {
+	"grass": preload("res://assets/Backgrounds/Grass.png"),
+	"beach": preload("res://assets/Backgrounds/BeachSand.png"),
+	"void": preload("res://assets/Backgrounds/Void.png"),
+	"soil": preload("res://assets/Backgrounds/ColonySoil.png"),
+}
 
 var food_amount: int = STARTING_FOOD:
 	set(value):
@@ -97,6 +104,45 @@ var saved_scent_fields: Dictionary = {}
 var saved_snapshot_mode: bool = false
 var update_time: int = 0
 var autosave_elapsed: float = 0.0
+var ant_skin: String = "standard"
+var background_skin: String = "grass"
+
+func set_ant_skin(skin_id: String) -> void:
+	if skin_id not in ["standard", "blue", "black", "green", "pink"]:
+		return
+	ant_skin = skin_id
+	_save_appearance()
+	for ant in get_tree().get_nodes_in_group("ants"):
+		if ant.has_method("apply_type_appearance"):
+			ant.apply_type_appearance()
+
+
+func set_background_skin(skin_id: String) -> void:
+	if not BACKGROUND_TEXTURES.has(skin_id):
+		return
+	background_skin = skin_id
+	_save_appearance()
+	background_skin_changed.emit(background_skin)
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var background := scene.get_node_or_null("SoilBackground")
+	if background != null and background.has_method("set_background_skin"):
+		background.set_background_skin(background_skin)
+	var colony := get_tree().get_first_node_in_group("ant_colonies")
+	if colony != null and colony.has_method("set_stockpile_background_skin"):
+		colony.set_stockpile_background_skin(background_skin)
+
+
+func get_background_skin_texture(skin_id: String) -> Texture2D:
+	return BACKGROUND_TEXTURES.get(skin_id, BACKGROUND_TEXTURES["grass"]) as Texture2D
+
+
+func _save_appearance() -> void:
+	var config := ConfigFile.new()
+	config.set_value("appearance", "ant_skin", ant_skin)
+	config.set_value("appearance", "background_skin", background_skin)
+	config.save("user://appearance.cfg")
 
 
 func _ready() -> void:
@@ -270,6 +316,14 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 
 
 func _load_game() -> void:
+	var appearance := ConfigFile.new()
+	if appearance.load("user://appearance.cfg") == OK:
+		var selected_skin: Variant = appearance.get_value("appearance", "ant_skin", "standard")
+		if selected_skin in ["standard", "blue", "black", "green", "pink"]:
+			ant_skin = selected_skin
+		var selected_background: Variant = appearance.get_value("appearance", "background_skin", "grass")
+		if BACKGROUND_TEXTURES.has(selected_background):
+			background_skin = selected_background
 	var load_path := SAVE_PATH
 	if not FileAccess.file_exists(load_path) and FileAccess.file_exists(SAVE_PATH + ".bak"):
 		load_path = SAVE_PATH + ".bak"
@@ -309,8 +363,8 @@ func _load_game() -> void:
 	saved_farmer_amount = maxi(0, int(state.get("farmer_amount", 0)))
 	var farmer_carries: Variant = state.get("farmer_carries", [])
 	saved_farmer_carries = farmer_carries if farmer_carries is Array else []
-	warrior_damage_level = clampi(int(state.get("warrior_damage_level", 0)), 0, 4)
-	warrior_endurance_level = clampi(int(state.get("warrior_endurance_level", 0)), 0, 5)
+	warrior_damage_level = maxi(0, int(state.get("warrior_damage_level", 0)))
+	warrior_endurance_level = maxi(0, int(state.get("warrior_endurance_level", 0)))
 	warrior_training_level = clampi(int(state.get("warrior_training_level", 0)), 0, 5)
 	warrior_patrol_radius_level = clampi(int(state.get("warrior_patrol_radius_level", 0)), 0, 10)
 	var health: Variant = state.get("warrior_health", [])
@@ -364,8 +418,8 @@ func _load_game() -> void:
 	# existing colonies without resetting food, ants, or upgrade levels.
 	queen_protein_cost = _cost_after_purchases(QUEEN_PROTEIN_START_COST, 5.0, saved_queen_amount - 1)
 	farmer_cost = _cost_after_purchases(FARMER_START_COST, 1.8, saved_farmer_amount)
-	warrior_damage_cost = _cost_after_purchases(WARRIOR_DAMAGE_START_COST, 1.5, warrior_damage_level)
-	warrior_endurance_cost = _cost_after_purchases(WARRIOR_ENDURANCE_START_COST, 1.6, warrior_endurance_level)
+	warrior_damage_cost = _cost_after_purchases(WARRIOR_DAMAGE_START_COST, 1.15, warrior_damage_level)
+	warrior_endurance_cost = _cost_after_purchases(WARRIOR_ENDURANCE_START_COST, 1.15, warrior_endurance_level)
 	warrior_training_cost = _cost_after_purchases(WARRIOR_TRAINING_START_COST, 1.7, warrior_training_level)
 	warrior_patrol_radius_cost = _cost_after_purchases(WARRIOR_PATROL_RADIUS_START_COST, 1.7, warrior_patrol_radius_level)
 	queen_production_cost = _cost_after_purchases(UPGRADE_START_COST, 1.3, queen_production_level)

@@ -9,9 +9,10 @@
 [ext_resource type="Script" path="res://scripts/return_to_menu_button.gd" id="7_menu_button"]
 [ext_resource type="Script" path="res://scripts/recenter_button.gd" id="8_recenter_button"]
 [ext_resource type="Script" path="res://scripts/purchase_list_toggle.gd" id="10_purchase_toggle"]
-[ext_resource type="Texture2D" path="res://assets/Backgrounds/BlackSoil.png" id="12_black_soil"]
+[ext_resource type="Texture2D" path="res://assets/Backgrounds/Grass.png" id="12_grass"]
 [ext_resource type="Shader" path="res://shaders/soil_background.gdshader" id="13_soil_shader"]
 [ext_resource type="Script" path="res://scripts/soil_background.gd" id="14_soil_background"]
+[ext_resource type="Script" path="res://scripts/skin_menu.gd" id="15_skin_menu"]
 
 [sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
 atlas = ExtResource("11_ui_atlas")
@@ -55,7 +56,7 @@ texture_margin_bottom = 7.0
 
 [sub_resource type="ShaderMaterial" id="SoilBackgroundMaterial"]
 shader = ExtResource("13_soil_shader")
-shader_parameter/soil_texture = ExtResource("12_black_soil")
+shader_parameter/background_texture = ExtResource("12_grass")
 shader_parameter/texture_world_size = 125.4
 
 [node name="Node2D" type="Node2D" unique_id=1883920748]
@@ -82,6 +83,7 @@ position = Vector2(360, 640)
 script = ExtResource("2_camera")
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=1249135530]
+script = ExtResource("15_skin_menu")
 
 [node name="FoodAmountPanel" type="Panel" parent="UI"]
 anchors_preset = 10

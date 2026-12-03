@@ -61,8 +61,6 @@ func _is_unlocked(incremental: bool) -> bool:
 
 func _at_cap(incremental: bool) -> bool:
 	match purchase_kind:
-		"warrior_damage": return GameState.warrior_damage_level >= 4
-		"warrior_endurance": return GameState.warrior_endurance_level >= 5
 		"warrior_training": return GameState.warrior_training_level >= 5
 		"warrior_patrol_radius": return GameState.warrior_patrol_radius_level >= ant_source.MAX_PATROL_RADIUS_LEVEL
 	if not incremental:
@@ -112,7 +110,7 @@ func _purchase_label(incremental: bool, cost: int) -> String:
 			"farmer": label = "Farmers %s  |  Buy Farmer" % _format_quantity(ant_source.farmer_ants.size())
 			"warrior": label = "Defenders %s  |  Buy Defender" % _format_quantity(ant_source.warrior_ants.size())
 			"warrior_damage": label = "Warrior Damage +1/attack"
-			"warrior_endurance": label = "Warrior Max Health +2"
+			"warrior_endurance": label = "Warrior Max Health +4"
 			"warrior_training": label = "Warrior Move Speed +10%"
 			"warrior_patrol_radius": label = "Patrol Radius +20  |  More Intruders"
 			"worker": label = "Workers %s  |  Buy Ant" % _format_quantity(ant_source.worker_ants.size())
@@ -132,7 +130,7 @@ func _purchase_label(incremental: bool, cost: int) -> String:
 			"queen": label = "Queens %s  |  Buy Queen" % _format_quantity(ant_source.queen_ants.size())
 			"warrior": label = "Defenders %s  |  Buy Defender" % _format_quantity(ant_source.warrior_ants.size())
 			"warrior_damage": label = "Warrior Damage +1/attack"
-			"warrior_endurance": label = "Warrior Max Health +2"
+			"warrior_endurance": label = "Warrior Max Health +4"
 			"warrior_training": label = "Warrior Move Speed +10%"
 			"warrior_patrol_radius": label = "Patrol Radius +20  |  More Intruders"
 			"queen_production": label = "Queen Spawn Rate +1 level" if ant_source.queen_ant_mode else "Queen Food +1/5s/queen"

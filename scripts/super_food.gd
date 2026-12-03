@@ -17,6 +17,8 @@ var pickup_completed: bool = false
 var path_elapsed: float = 0.0
 var path_origin_screen: Vector2 = Vector2.ZERO
 var path_initialized: bool = false
+var last_scale_zoom: float = -1.0
+var last_scale_parent_scale: float = -1.0
 
 
 func _ready() -> void:
@@ -89,6 +91,10 @@ func _update_screen_scale() -> bool:
 	var parent_scale := 1.0
 	if get_parent() is Node2D:
 		parent_scale = maxf((get_parent() as Node2D).global_scale.x, 0.001)
+	if is_equal_approx(camera_zoom, last_scale_zoom) and is_equal_approx(parent_scale, last_scale_parent_scale):
+		return true
+	last_scale_zoom = camera_zoom
+	last_scale_parent_scale = parent_scale
 	var screen_size := maxf(MIN_SCREEN_SIZE, BASE_SCREEN_SIZE * pow(SIZE_FACTOR_PER_ZOOM, camera_zoom - 1.0))
 	var world_diameter := VISUAL_DIAMETER
 	var scale_factor := screen_size / (world_diameter * parent_scale * camera_zoom)
