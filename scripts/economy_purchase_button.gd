@@ -1,6 +1,7 @@
 extends Button
 
 @export_enum("worker", "queen", "warrior", "farmer", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius", "queen_production", "carry_capacity", "speed", "food_efficiency", "worker_lifetime", "food_source_size", "food_source_amount", "gathering_time") var purchase_kind: String = "worker"
+@export var icon_only: bool = false
 
 var ant_source
 
@@ -18,6 +19,27 @@ func _ready() -> void:
 
 
 func _on_pressed() -> void:
+	if icon_only:
+		return
+	_purchase()
+
+
+func can_purchase_from_tech_tree() -> bool:
+	if not icon_only:
+		return false
+	var incremental: bool = not ant_source.queen_ant_mode
+	var cost := _current_cost(incremental)
+	var can_afford := GameState.proteins >= cost if purchase_kind == "queen" else GameState.food_amount >= cost
+	return _is_unlocked(incremental) and can_afford and not _at_cap(incremental)
+
+
+func purchase_from_tech_tree() -> bool:
+	if not can_purchase_from_tech_tree():
+		return false
+	return _purchase()
+
+
+func _purchase() -> bool:
 	var purchased := false
 	match purchase_kind:
 		"worker": purchased = ant_source.purchase_worker()
@@ -28,20 +50,35 @@ func _on_pressed() -> void:
 	if purchased:
 		ant_source.save_colony()
 	_refresh_state()
+	return purchased
 
 
 func _refresh_state(_unused: int = 0) -> void:
 	var incremental: bool = not ant_source.queen_ant_mode
-	visible = _is_unlocked(incremental)
+	var unlocked := _is_unlocked(incremental)
+	visible = icon_only or unlocked
 	if not visible:
 		return
 	var cost := _current_cost(incremental)
-	text = _purchase_label(incremental, cost)
+	var purchase_label := _purchase_label(incremental, cost)
+	text = "" if icon_only else purchase_label
 	var can_afford := GameState.proteins >= cost if purchase_kind == "queen" else GameState.food_amount >= cost
-	disabled = not can_afford or _at_cap(incremental)
+	var can_purchase := unlocked and can_afford and not _at_cap(incremental)
+	if icon_only:
+		disabled = false
+		modulate = Color.WHITE if can_purchase else Color(0.48, 0.43, 0.34, 1)
+	else:
+		disabled = not can_purchase
+
+
+func tech_tree_status() -> String:
+	var incremental: bool = not ant_source.queen_ant_mode
+	return _purchase_label(incremental, _current_cost(incremental))
 
 
 func _is_unlocked(incremental: bool) -> bool:
+	if purchase_kind == "queen":
+		return ant_source.warrior_ants.size() >= ant_source.QUEEN_UNLOCK_DEFENDERS
 	if purchase_kind in ["warrior", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]:
 		return ant_source.worker_ants.size() >= ant_source.DEFENDER_UNLOCK_WORKERS
 	if purchase_kind == "farmer":
@@ -53,7 +90,7 @@ func _is_unlocked(incremental: bool) -> bool:
 		"carry_capacity": return ant_source.worker_ants.size() >= 10 or GameState.inc1_carry_level > 0
 		"speed": return (ant_source.worker_ants.size() >= 20 and GameState.inc1_carry_level > 0) or GameState.inc1_speed_level > 0
 		"food_source_size": return GameState.inc1_carry_level >= 5
-		"queen": return ant_source.worker_ants.size() >= 25 or GameState.inc1_queen_level > 0
+		"queen": return ant_source.warrior_ants.size() >= ant_source.QUEEN_UNLOCK_DEFENDERS
 		"food_source_amount": return ant_source.queen_ants.size() >= 2 or GameState.inc1_source_amount_level > 0
 		"gathering_time": return GameState.inc1_speed_level > 0 or GameState.inc1_gathering_time_level > 0
 		_: return false

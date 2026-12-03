@@ -1,6 +1,6 @@
 # Incremental 1 unlockables (MVP)
 
-This is the conversationally agreed unlockable plan for the Incremental 1 scene. These are in-scene upgrades, separate from the main menu buttons that select Incremental 1 or Queen Ant 1. The unlocks appear progressively as the player meets their requirements; this note does not define a separate tech-tree scene.
+This documents the Incremental 1 unlockable plan shown in the in-game Tech Tree. The shared Tech Tree opens from the button below the colony data; icons are connected by arrows where one requirement unlocks another, and hovering/focusing a node shows its description. Purchasing an upgrade requires selecting its icon and pressing Confirm Purchase below the description. Locked, capped, or unaffordable upgrade icons appear dimmed. Only unit purchase buttons remain at the bottom of the screen.
 
 ## Upgrade rules
 
@@ -45,7 +45,7 @@ This is the conversationally agreed unlockable plan for the Incremental 1 scene.
 
 ## 5. Queen Amount
 
-- Unlock requirement: 25 workers.
+- Unlock requirement: at least 5 active defenders. Defender purchases themselves require 25 workers.
 - First purchase costs 1 protein.
 - Cost multiplier: 5 per purchase.
 - Each purchase adds one queen and makes one additional leader available for ants to follow at once.

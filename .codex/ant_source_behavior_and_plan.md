@@ -14,6 +14,7 @@
 - After a random 12–20 second delay, an intruder crosses a randomized chord through one queen's patrol circle. The simultaneous intruder limit starts at one and increases by one per Patrol Radius level. Each spawn uses the Beetle, Ladybug, or Worm sprite from `assets/Intruders`; the worm sprite flips horizontally every 0.15–0.25 seconds to suggest movement. All intruders have 24 health. Every attack deals 4 base damage plus Warrior Damage levels and costs that warrior 1 health; intruders do not damage warriors. A base warrior dies after its tenth attack if it remains alive that long; Endurance adds attacks they can survive.
 - Defeating an intruder removes it and creates one protein drop at its position. Farmers collect it and carry it to the queen; uncollected drops persist across saves. An intruder remains present if it is not defeated before leaving; purchasing a warrior later sends it to the current intruder.
 - Warrior count, each warrior's remaining health, and warrior upgrade levels are saved. Loading restores health clamped from 1 to the current upgraded maximum. The 25-worker check gates warrior purchases and upgrade purchases, while saved defenders and upgrade levels remain retained.
+- Buying additional queens in either variant unlocks at 5 active defenders. The same requirement is checked by both the Tech Tree purchase button and the backend, including when the colony has no queens left.
 
 ## Farmers and protein collection
 

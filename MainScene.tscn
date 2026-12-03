@@ -13,6 +13,7 @@
 [ext_resource type="Shader" path="res://shaders/soil_background.gdshader" id="13_soil_shader"]
 [ext_resource type="Script" path="res://scripts/soil_background.gd" id="14_soil_background"]
 [ext_resource type="Script" path="res://scripts/skin_menu.gd" id="15_skin_menu"]
+[ext_resource type="Script" path="res://scripts/tech_tree_ui.gd" id="16_tech_tree"]
 
 [sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
 atlas = ExtResource("11_ui_atlas")
@@ -84,6 +85,9 @@ script = ExtResource("2_camera")
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=1249135530]
 script = ExtResource("15_skin_menu")
+
+[node name="TechTreeUI" type="Node" parent="UI"]
+script = ExtResource("16_tech_tree")
 
 [node name="FoodAmountPanel" type="Panel" parent="UI"]
 anchors_preset = 10

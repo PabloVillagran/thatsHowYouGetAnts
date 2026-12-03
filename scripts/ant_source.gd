@@ -60,6 +60,7 @@ const WORM_FLIP_INTERVAL_MAX: float = 0.25
 const INTRUDER_LENGTH: float = 18.0
 const INTRUDER_DROP_PROTEINS: int = 1
 const DEFENDER_UNLOCK_WORKERS: int = 25
+const QUEEN_UNLOCK_DEFENDERS: int = 5
 
 @export var ant_speed: float = 19.6
 @export var spawn_workers: bool = false
@@ -2039,6 +2040,8 @@ func purchase_worker() -> bool:
 
 
 func purchase_queen() -> bool:
+	if warrior_ants.size() < QUEEN_UNLOCK_DEFENDERS:
+		return false
 	if not queen_ant_mode:
 		return purchase_upgrade("queen")
 	if not GameState.spend_proteins(GameState.queen_protein_cost):
@@ -2110,8 +2113,9 @@ func _purchase_incremental_upgrade(upgrade: String) -> bool:
 		"food_source_amount": cost = GameState.inc1_source_amount_cost
 		"gathering_time": cost = GameState.inc1_gathering_time_cost
 		_: return false
-	if upgrade == "queen" and queen_ants.size() >= 10:
-		return false
+	if upgrade == "queen":
+		if warrior_ants.size() < QUEEN_UNLOCK_DEFENDERS or queen_ants.size() >= 10:
+			return false
 	if upgrade == "food_source_amount" and (queen_ants.size() < 2 or 1 + GameState.inc1_source_amount_level >= 20):
 		return false
 	if upgrade == "speed" and minf(2.0, pow(1.1, GameState.inc1_speed_level)) >= 2.0:
