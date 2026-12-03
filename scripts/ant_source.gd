@@ -65,9 +65,7 @@ const QUEEN_UNLOCK_DEFENDERS: int = 5
 @export var ant_speed: float = 19.6
 @export var spawn_workers: bool = false
 @export var spawn_warriors: bool = false
-@export var queen_ant_mode: bool = false
 @export_range(0.0, 10000.0, 1.0) var food_search_range: float = 120.0
-@export_range(0, 20, 1) var active_food_source_count: int = 3
 @export_range(1, 100, 1) var food_per_ant_per_trip: int = 1
 @export_range(1.0, 20.0, 0.5) var food_gather_pause_duration: float = 5.0
 
@@ -86,7 +84,6 @@ var exploration_visits: Dictionary = {}
 var warrior_ants: Array[AntParticle] = []
 var farmer_ants: Array[AntParticle] = []
 var random := RandomNumberGenerator.new()
-var queen_spawn_elapsed: float = 0.0
 var intruders: Array[Dictionary] = []
 var worm_spawn_remaining: float = 0.0
 var patrol_boundary: Polygon2D
@@ -103,32 +100,22 @@ func _ready() -> void:
 	add_to_group("ant_colonies")
 	GameState.food_changed.connect(_on_stockpile_food_changed)
 	_last_observed_food = GameState.food_amount
-	GameState.queen_ant_mode_active = queen_ant_mode
 	random.randomize()
-	# The camera frames the viewport center in both game scenes. Keep the
-	# shared spawn origin there regardless of how the scene was entered.
+	# Keep the shared spawn origin at the viewport center on scene entry.
 	position = get_viewport_rect().size * 0.5
 	_draw_patrol_radius()
 	_schedule_intruder()
 	_spawn_colonies()
 	_create_stockpile_visual()
 	_spawn_initial_food_sources()
-	if GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode:
+	if GameState.has_saved_game:
 		_restore_scent_fields(GameState.saved_scent_fields)
-	# Establish a fresh save timestamp for the selected variant. This prevents
-	# time spent in the other variant from being credited at the wrong rate.
+	# Establish a fresh save timestamp on scene entry.
 	save_colony()
 
 
 func _process(delta: float) -> void:
 	_update_super_food_speed(delta)
-	if queen_ant_mode and not queen_ants.is_empty():
-		var spawn_interval := GameState.QUEEN_FOOD_INTERVAL / float(1 + GameState.queen_production_level)
-		queen_spawn_elapsed += delta * float(queen_ants.size())
-		while queen_spawn_elapsed >= spawn_interval:
-			queen_spawn_elapsed -= spawn_interval
-			_spawn_queen_worker()
-	_update_worker_lifetimes(delta)
 	_update_danger_trails(delta)
 	_update_individual_workers(delta)
 	_decay_food_trails(delta)
@@ -303,14 +290,14 @@ func _update_worker_harvest(ant: AntParticle, source: Node2D, delta: float) -> v
 	if ant.position.distance_to(ant.target_position) > ARRIVAL_TOLERANCE:
 		return
 	ant.position = ant.target_position
-	var carry_bonus := GameState.carry_capacity_level if queen_ant_mode else GameState.inc1_carry_total
+	var carry_bonus := GameState.inc1_carry_total
 	var food_collected := int(source.call("harvest", food_per_ant_per_trip + carry_bonus))
 	ant.carried_food += food_collected
 	ant.set_food_carrying_visual(ant.carried_food > 0)
 	if int(source.get("food_remaining")) > 0:
 		_reinforce_food_trail(source, food_collected)
 	ant.gathered_this_trip = true
-	ant.food_gather_remaining = food_gather_pause_duration * (pow(0.9, GameState.inc1_gathering_time_level) if not queen_ant_mode else 1.0)
+	ant.food_gather_remaining = food_gather_pause_duration * pow(0.9, GameState.inc1_gathering_time_level)
 	ant.set_state(AntParticle.State.gathering)
 	if int(source.get("food_remaining")) <= 0:
 		ant.food_source = null
@@ -552,11 +539,11 @@ func _reinforce_food_trail(source: Node2D, food_collected: int) -> void:
 
 func _spawn_colonies() -> void:
 	var workers_to_spawn := GameState.saved_worker_amount if GameState.has_saved_game else (WORKER_COUNT if spawn_workers else 0)
-	var saved_queen_count := mini(GameState.saved_queen_amount, 10) if not queen_ant_mode else GameState.saved_queen_amount
+	var saved_queen_count := mini(GameState.saved_queen_amount, 10)
 	var queens_to_spawn := saved_queen_count if GameState.has_saved_game else QUEEN_COUNT
 	var warriors_to_spawn := GameState.saved_warrior_amount if GameState.has_saved_game else (WARRIOR_COUNT if spawn_warriors else 0)
 	var farmers_to_spawn := GameState.saved_farmer_amount if GameState.has_saved_game else 0
-	var saved_queen_positions: Variant = GameState.saved_ant_positions.get("queens", []) if GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode else []
+	var saved_queen_positions: Variant = GameState.saved_ant_positions.get("queens", []) if GameState.has_saved_game else []
 	for index in range(queens_to_spawn):
 		var queen := _create_ant(AntParticle.AntType.QUEEN)
 		var dropoff_position := _queen_drop_position(index)
@@ -579,8 +566,6 @@ func _spawn_colonies() -> void:
 	for _index in range(workers_to_spawn):
 		var worker := _create_ant(AntParticle.AntType.WORKER)
 		_register_worker(worker)
-		if queen_ant_mode and GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode and _index < GameState.saved_worker_lifetimes.size():
-			worker.lifetime_remaining = maxf(0.0, float(GameState.saved_worker_lifetimes[_index]))
 	_restore_ant_positions("workers", worker_ants)
 	for index in range(warriors_to_spawn):
 		var health := _warrior_max_health()
@@ -673,7 +658,7 @@ func _update_stockpile_visual() -> void:
 	if not is_instance_valid(stockpile_patch):
 		return
 	var ant_count := GameState.worker_count + GameState.warrior_count + GameState.farmer_count + GameState.queen_count
-	var next_ant_cost := GameState.inc1_ant_cost if not queen_ant_mode else GameState.worker_cost
+	var next_ant_cost := GameState.inc1_ant_cost
 	var threshold := maxi(1, next_ant_cost * maxi(1, ant_count))
 	var fullness := clampf(float(GameState.food_amount) / float(threshold), 0.0, 1.0)
 	var visible_brightness := 0.0 if GameState.food_amount <= 0 else 0.24 + 0.76 * sqrt(fullness)
@@ -718,7 +703,7 @@ func _create_ant(ant_type) -> AntParticle:
 
 
 func _move_speed_for_type(ant_type) -> float:
-	var speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level)) if not queen_ant_mode else pow(1.1, GameState.speed_level)
+	var speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level))
 	if ant_type == AntParticle.AntType.WARRIOR:
 		speed_multiplier *= pow(1.1, GameState.warrior_training_level)
 	return ant_speed * speed_multiplier
@@ -736,7 +721,7 @@ func _update_super_food_speed(delta: float) -> void:
 
 
 func _base_worker_move_speed() -> float:
-	var speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level)) if not queen_ant_mode else pow(1.1, GameState.speed_level)
+	var speed_multiplier := minf(2.0, pow(1.1, GameState.inc1_speed_level))
 	return ant_speed * speed_multiplier
 
 
@@ -786,8 +771,6 @@ func _on_twig_collectible_collected(twig: Node2D) -> void:
 func _register_worker(ant: AntParticle) -> void:
 	if not is_instance_valid(ant) or ant.is_dead:
 		return
-	if queen_ant_mode:
-		ant.lifetime_remaining = 30.0 + 10.0 * GameState.worker_lifetime_level
 	ant.position = to_local(_random_queen_drop_position(to_global(QUEEN_SPAWN_POSITION)))
 	ant.heading = Vector2.RIGHT.rotated(random.randf_range(0.0, TAU))
 	ant.idle_anchor = ant.position
@@ -954,48 +937,6 @@ func _least_populated_worker_group(exclude: Dictionary = {}) -> Dictionary:
 			smallest_size = group_ants.size()
 			result = group_state
 	return result
-
-
-func _spawn_queen_worker() -> void:
-	var worker := _create_ant(AntParticle.AntType.WORKER)
-	_register_worker(worker)
-	worker_count_changed.emit(worker_ants.size())
-	GameState.worker_count = worker_ants.size()
-	GameState.economy_changed.emit()
-
-
-func _update_worker_lifetimes(delta: float) -> void:
-	if not queen_ant_mode:
-		return
-	for ant in worker_ants.duplicate():
-		ant.lifetime_remaining -= delta
-		if ant.lifetime_remaining <= 0.0:
-			_remove_worker(ant)
-
-
-func _remove_worker(ant: AntParticle) -> void:
-	# Only workers expire in Queen Ant 1; queens are permanent colony members.
-	if ant.ant_type != AntParticle.AntType.WORKER or not worker_ants.has(ant):
-		return
-	if ant.carried_food > 0:
-		_drop_carried_food(ant)
-	worker_ants.erase(ant)
-	for group_state in worker_groups:
-		var group_ants: Array = group_state["ants"]
-		group_ants.erase(ant)
-	ant.mark_dead()
-	_rebalance_worker_groups()
-	GameState.worker_count = worker_ants.size()
-	worker_count_changed.emit(worker_ants.size())
-
-
-func _drop_carried_food(ant: AntParticle) -> void:
-	var drop := FOOD_DROP_SCENE.instantiate() as Polygon2D
-	food_sources_container.add_child(drop)
-	drop.position = food_sources_container.to_local(ant.global_position)
-	drop.call("initialize", ant.carried_food, Color(1.0, 0.78, 0.18, 1.0), 1.0, true)
-	drop.connect("player_collected", _on_worker_food_drop_collected)
-	drop.connect("depleted", _on_food_drop_depleted)
 
 
 func _on_worker_food_drop_collected(amount: int) -> void:
@@ -1285,15 +1226,14 @@ func _update_group_gathering(group_state: Dictionary, delta: float) -> void:
 		if ant.position.distance_to(ant.target_position) > ARRIVAL_TOLERANCE:
 			continue
 		ant.position = ant.target_position
-		var carry_bonus := GameState.carry_capacity_level if queen_ant_mode else GameState.inc1_carry_total
+		var carry_bonus := GameState.inc1_carry_total
 		var food_collected := int(source.call("harvest", food_per_ant_per_trip + carry_bonus))
 		ant.carried_food += food_collected
 		ant.set_food_carrying_visual(ant.carried_food > 0)
 		if int(source.get("food_remaining")) > 0:
 			_reinforce_food_trail(source, food_collected)
 		ant.gathered_this_trip = true
-		var gathering_multiplier := pow(0.9, GameState.inc1_gathering_time_level) if not queen_ant_mode else 1.0
-		ant.food_gather_remaining = food_gather_pause_duration * gathering_multiplier
+		ant.food_gather_remaining = food_gather_pause_duration * pow(0.9, GameState.inc1_gathering_time_level)
 		ant.set_state(AntParticle.State.gathering)
 	for ant in group_ants:
 		if ant.gathered_this_trip and ant.food_gather_remaining > 0.0:
@@ -1803,13 +1743,9 @@ func save_colony() -> void:
 		queen_health.append(queen.combat_health)
 	for warrior in warrior_ants:
 		warrior_health.append(warrior.combat_health)
-	var worker_lifetimes: Array[float] = []
 	var farmer_carries: Array[int] = []
 	for farmer in farmer_ants:
 		farmer_carries.append(farmer.carried_proteins)
-	if queen_ant_mode:
-		for worker in worker_ants:
-			worker_lifetimes.append(worker.lifetime_remaining)
 	var food_source_states: Array[Dictionary] = []
 	for source in food_sources_container.get_children():
 		if source.has_method("save_state"):
@@ -1828,7 +1764,7 @@ func save_colony() -> void:
 		"danger_routes": _serialize_scent_field(danger_route_trails),
 		"exploration": _serialize_scent_field(exploration_visits),
 	}
-	GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), farmer_carries, warrior_health, worker_lifetimes, food_source_states, ant_positions, scent_fields, queen_health)
+	GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), farmer_carries, warrior_health, food_source_states, ant_positions, scent_fields, queen_health)
 
 
 func _serialize_ant_positions(ants: Array[AntParticle]) -> Array:
@@ -1840,7 +1776,7 @@ func _serialize_ant_positions(ants: Array[AntParticle]) -> Array:
 
 
 func _restore_ant_positions(role: String, ants: Array[AntParticle]) -> void:
-	if not GameState.has_saved_game or GameState.saved_snapshot_mode != queen_ant_mode:
+	if not GameState.has_saved_game:
 		return
 	var positions: Variant = GameState.saved_ant_positions.get(role, [])
 	if not positions is Array:
@@ -1891,9 +1827,9 @@ func _assign_idle_target(ant: AntParticle) -> void:
 
 
 func _spawn_initial_food_sources() -> void:
-	var source_count := active_food_source_count if queen_ant_mode else 1 + GameState.inc1_source_amount_level
+	var source_count := 1 + GameState.inc1_source_amount_level
 	var restored_source_count := 0
-	if GameState.has_saved_game and GameState.saved_snapshot_mode == queen_ant_mode:
+	if GameState.has_saved_game:
 		for state in GameState.saved_food_sources:
 			if state is Dictionary:
 				if _spawn_food_source_from_state(state) and str(state.get("kind", "source")) == "source":
@@ -1946,10 +1882,7 @@ func _spawn_food_source_from_state(state: Dictionary) -> bool:
 
 func _spawn_food_source() -> void:
 	var source := FOOD_SOURCE_SCENE.instantiate() as Node2D
-	if queen_ant_mode:
-		source.call("initialize", random, 1.0 + 0.25 * GameState.food_efficiency_level, 0)
-	else:
-		source.call("initialize", random, 1.0, GameState.inc1_source_size_level * 25)
+	source.call("initialize", random, 1.0, GameState.inc1_source_size_level * 25)
 	var angle := random.randf_range(0.0, TAU)
 	var progression_range := food_search_range * (1.0 + sqrt(float(worker_ants.size()) / 10.0))
 	var radius := random.randf_range(progression_range * 0.45, progression_range)
@@ -2025,14 +1958,9 @@ func _on_food_drop_depleted(_drop: Node2D) -> void:
 func purchase_worker() -> bool:
 	if queen_ants.is_empty():
 		return false
-	if queen_ant_mode:
-		if not GameState.spend_food(GameState.worker_cost):
-			return false
-		GameState.worker_cost = GameState.next_cost(GameState.worker_cost, 1.25)
-	else:
-		if not GameState.spend_food(GameState.inc1_ant_cost):
-			return false
-		GameState.inc1_ant_cost = GameState.next_cost(GameState.inc1_ant_cost, 1.02)
+	if not GameState.spend_food(GameState.inc1_ant_cost):
+		return false
+	GameState.inc1_ant_cost = GameState.next_cost(GameState.inc1_ant_cost, 1.02)
 	_register_worker(_create_ant(AntParticle.AntType.WORKER))
 	worker_count_changed.emit(worker_ants.size())
 	GameState.economy_changed.emit()
@@ -2042,65 +1970,13 @@ func purchase_worker() -> bool:
 func purchase_queen() -> bool:
 	if warrior_ants.size() < QUEEN_UNLOCK_DEFENDERS:
 		return false
-	if not queen_ant_mode:
-		return purchase_upgrade("queen")
-	if not GameState.spend_proteins(GameState.queen_protein_cost):
-		return false
-	GameState.queen_protein_cost = GameState.next_cost(GameState.queen_protein_cost, 5.0)
-	var queen := _create_ant(AntParticle.AntType.QUEEN)
-	var dropoff_position := _next_queen_drop_position()
-	queen.position = _queen_adjacent_spawn_position(dropoff_position)
-	queen.idle_anchor = dropoff_position
-	queen.combat_health = QUEEN_HEALTH
-	queen_ants.append(queen)
-	queen.set_target(dropoff_position)
-	queen.set_state(AntParticle.State.walking)
-	_rebalance_worker_groups()
-	_refresh_patrol_boundary()
-	GameState.queen_count = queen_ants.size()
-	GameState.economy_changed.emit()
-	return true
+	return purchase_upgrade("queen")
 
 
 func purchase_upgrade(upgrade: String) -> bool:
 	if upgrade in ["warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]:
 		return _purchase_warrior_upgrade(upgrade)
-	if not queen_ant_mode:
-		return _purchase_incremental_upgrade(upgrade)
-	var cost: int
-	match upgrade:
-		"queen_production": cost = GameState.queen_production_cost
-		"carry_capacity": cost = GameState.carry_capacity_cost
-		"speed": cost = GameState.speed_cost
-		"food_efficiency": cost = GameState.food_efficiency_cost
-		"worker_lifetime": cost = GameState.worker_lifetime_cost
-		_: return false
-	if not GameState.spend_food(cost):
-		return false
-	match upgrade:
-		"queen_production":
-			GameState.queen_production_level += 1
-			GameState.queen_production_cost = GameState.next_cost(cost, 1.3)
-		"carry_capacity":
-			GameState.carry_capacity_level += 1
-			GameState.carry_capacity_cost = GameState.next_cost(cost, 1.15)
-		"speed":
-			GameState.speed_level += 1
-			GameState.speed_cost = GameState.next_cost(cost, 1.15)
-			for ant in queen_ants + worker_ants + warrior_ants + farmer_ants:
-				ant.move_speed = _move_speed_for_type(ant.ant_type)
-				if ant.ant_type == AntParticle.AntType.WORKER and super_food_speed_remaining > 0.0:
-					ant.move_speed *= SUPER_FOOD_SPEED_MULTIPLIER
-		"food_efficiency":
-			GameState.food_efficiency_level += 1
-			GameState.food_efficiency_cost = GameState.next_cost(cost, 1.3)
-		"worker_lifetime":
-			GameState.worker_lifetime_level += 1
-			GameState.worker_lifetime_cost = GameState.next_cost(cost, 1.15)
-			for worker in worker_ants:
-				worker.lifetime_remaining += 10.0
-	GameState.economy_changed.emit()
-	return true
+	return _purchase_incremental_upgrade(upgrade)
 
 
 func _purchase_incremental_upgrade(upgrade: String) -> bool:

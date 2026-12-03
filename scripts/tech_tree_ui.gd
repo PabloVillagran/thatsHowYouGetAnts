@@ -2,15 +2,12 @@ extends Node
 
 const TechTreeIcon = preload("res://scripts/tech_tree_icon.gd")
 const BRANCHES := {
-	"Colony Upgrades": ["queen_production", "carry_capacity", "speed", "food_efficiency", "worker_lifetime", "food_source_size", "food_source_amount", "gathering_time"],
+	"Colony Upgrades": ["carry_capacity", "speed", "food_source_size", "food_source_amount", "gathering_time"],
 	"Defense Upgrades": ["warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]
 }
 const NODE_DETAILS := {
-	"queen_production": ["Queen Production", "Raises the queen’s production rate.", "Available from the start in Queen Ant 1."],
-	"carry_capacity": ["Carry Capacity", "Workers carry more food each trip.", "Incremental: unlocks at 10 workers. Queen Ant 1: available from the start."],
-	"speed": ["Ant Speed", "Raises movement speed for the colony.", "Incremental: requires 20 workers and a Carry Capacity level. Queen Ant 1: available from the start."],
-	"food_efficiency": ["Food Efficiency", "Raises the stockpile on new food sources.", "Available from the start in Queen Ant 1."],
-	"worker_lifetime": ["Worker Lifetime", "Adds time to worker lifetimes.", "Available from the start in Queen Ant 1."],
+	"carry_capacity": ["Carry Capacity", "Workers carry more food each trip.", "Unlocks at 10 workers."],
+	"speed": ["Ant Speed", "Raises movement speed for the colony.", "Requires 20 workers and a Carry Capacity level."],
 	"food_source_size": ["Food Source Size", "Adds food capacity to each source.", "Incremental: requires Carry Capacity level 5."],
 	"food_source_amount": ["Food Source Amount", "Adds another food source.", "Incremental: requires 2 queens."],
 	"gathering_time": ["Gathering Time", "Reduces the time workers spend gathering.", "Incremental: requires Speed level 1."],
@@ -20,7 +17,7 @@ const NODE_DETAILS := {
 	"warrior_patrol_radius": ["Patrol Radius", "Expands the defended patrol area.", "Requires 25 workers."],
 	"ant_worker": ["Worker", "Workers forage and bring food back to the colony.", "Available from the start."],
 	"ant_defender": ["Defender", "Defenders protect the colony from intruders.", "Unlocks at 25 workers."],
-	"ant_queen": ["Queen", "Queens lead the colony and produce workers.", "Buy additional queens after reaching 5 active defenders."],
+	"ant_queen": ["Queen", "Queens lead the colony and generate food.", "Buy additional queens after reaching 5 active defenders."],
 	"ant_farmer": ["Farmer", "Farmers gather proteins for the colony.", "Unlocks after buying your first defender."]
 }
 
@@ -119,7 +116,6 @@ func _setup() -> void:
 			buttons_by_kind[button.purchase_kind] = button
 			_configure_upgrade_button(button, button.purchase_kind)
 	var ant_source = get_tree().current_scene.get_node("AntSource")
-	var incremental: bool = not ant_source.queen_ant_mode
 
 	for branch_name in BRANCHES:
 		var branch := VBoxContainer.new()
@@ -131,7 +127,7 @@ func _setup() -> void:
 		branch_title.add_theme_font_size_override("font_size", 18)
 		branch_title.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 		branch.add_child(branch_title)
-		if branch_name == "Colony Upgrades" and incremental:
+		if branch_name == "Colony Upgrades":
 			_add_dependency_row(branch, ["ant_worker"], "carry_capacity", "10 workers", buttons_by_kind, upgrade_list)
 			_add_dependency_row(branch, ["ant_worker", "carry_capacity"], "speed", "20 workers + Carry I", buttons_by_kind, upgrade_list)
 			_add_dependency_row(branch, ["carry_capacity"], "food_source_size", "Carry V", buttons_by_kind, upgrade_list)

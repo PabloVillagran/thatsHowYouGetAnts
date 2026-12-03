@@ -5,7 +5,6 @@ signal proteins_changed(amount: int)
 signal economy_changed
 signal background_skin_changed(skin_id: String)
 
-const QUEEN_FOOD_INTERVAL: float = 5.0
 const STARTING_FOOD: int = 250
 const WORKER_START_COST: int = 5
 const FARMER_START_COST: int = 200
@@ -26,6 +25,7 @@ const BACKGROUND_TEXTURES: Dictionary = {
 	"void": preload("res://assets/Backgrounds/Void.png"),
 	"soil": preload("res://assets/Backgrounds/ColonySoil.png"),
 }
+const QUEEN_FOOD_INTERVAL: float = 5.0
 
 var food_amount: int = STARTING_FOOD:
 	set(value):
@@ -38,7 +38,6 @@ var proteins: int = 0:
 		proteins_changed.emit(proteins)
 
 var queen_food_elapsed: float = 0.0
-var queen_ant_mode_active: bool = false
 var queen_count: int = 1
 var worker_count: int = 0
 var warrior_count: int = 0
@@ -65,8 +64,6 @@ var queen_production_cost: int = UPGRADE_START_COST
 var carry_capacity_cost: int = UPGRADE_START_COST
 var speed_cost: int = UPGRADE_START_COST
 var food_efficiency_cost: int = UPGRADE_START_COST
-var worker_lifetime_level: int = 0
-var worker_lifetime_cost: int = UPGRADE_START_COST
 const INC1_ANT_START_COST: int = 10
 const INC1_CARRY_START_COST: int = 100
 const INC1_SPEED_START_COST: int = 250
@@ -97,11 +94,9 @@ var saved_farmer_carries: Array = []
 var saved_warrior_amount: int = 0
 var saved_warrior_health: Array = []
 var saved_queen_health: Array = []
-var saved_worker_lifetimes: Array = []
 var saved_food_sources: Array = []
 var saved_ant_positions: Dictionary = {}
 var saved_scent_fields: Dictionary = {}
-var saved_snapshot_mode: bool = false
 var update_time: int = 0
 var autosave_elapsed: float = 0.0
 var ant_skin: String = "standard"
@@ -150,11 +145,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not queen_ant_mode_active:
-		queen_food_elapsed += delta
-		while queen_food_elapsed >= QUEEN_FOOD_INTERVAL:
-			queen_food_elapsed -= QUEEN_FOOD_INTERVAL
-			add_food(queen_count * (1 + queen_production_level))
+	queen_food_elapsed += delta
+	while queen_food_elapsed >= QUEEN_FOOD_INTERVAL:
+		queen_food_elapsed -= QUEEN_FOOD_INTERVAL
+		add_food(queen_count * (1 + queen_production_level))
 	autosave_elapsed += delta
 	if autosave_elapsed >= AUTOSAVE_INTERVAL:
 		autosave_elapsed = 0.0
@@ -213,7 +207,7 @@ func _cost_after_purchases(start_cost: int, multiplier: float, purchases: int) -
 	return cost
 
 
-func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, farmer_carries: Array, warrior_health: Array = [], worker_lifetimes: Array = [], food_sources: Array = [], ant_positions: Dictionary = {}, scent_fields: Dictionary = {}, queen_health: Array = []) -> void:
+func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, farmer_carries: Array, warrior_health: Array = [], food_sources: Array = [], ant_positions: Dictionary = {}, scent_fields: Dictionary = {}, queen_health: Array = []) -> void:
 	queen_count = queen_amount
 	worker_count = worker_amount
 	warrior_count = warrior_amount
@@ -221,7 +215,6 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 	saved_farmer_carries = farmer_carries.duplicate(true)
 	var state := {
 		"update_time": int(Time.get_unix_time_from_system()),
-		"queen_ant_mode": queen_ant_mode_active,
 		"queen_food_elapsed": queen_food_elapsed,
 		"food_amount": food_amount,
 		"proteins": proteins,
@@ -233,7 +226,6 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"farmer_carries": farmer_carries,
 		"warrior_health": warrior_health,
 		"queen_health": queen_health,
-		"worker_lifetimes": worker_lifetimes,
 		"food_sources": food_sources,
 		"ant_positions": ant_positions,
 		"scent_fields": scent_fields,
@@ -253,8 +245,6 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"carry_capacity_cost": carry_capacity_cost,
 		"speed_cost": speed_cost,
 		"food_efficiency_cost": food_efficiency_cost,
-		"worker_lifetime_level": worker_lifetime_level,
-		"worker_lifetime_cost": worker_lifetime_cost,
 		"inc1_ant_cost": inc1_ant_cost,
 		"inc1_queen_cost": inc1_queen_cost,
 		"inc1_carry_cost": inc1_carry_cost,
@@ -307,11 +297,9 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 	saved_farmer_amount = farmer_amount
 	saved_warrior_health = warrior_health
 	saved_queen_health = queen_health.duplicate(true)
-	saved_worker_lifetimes = worker_lifetimes.duplicate(true)
 	saved_food_sources = food_sources.duplicate(true)
 	saved_ant_positions = ant_positions.duplicate(true)
 	saved_scent_fields = scent_fields.duplicate(true)
-	saved_snapshot_mode = queen_ant_mode_active
 	has_saved_game = true
 
 
@@ -352,8 +340,6 @@ func _load_game() -> void:
 	proteins = maxi(0, int(state.get("proteins", 0)))
 	var now := int(Time.get_unix_time_from_system())
 	update_time = int(state.get("update_time", now))
-	var saved_queen_ant_mode := bool(state.get("queen_ant_mode", false))
-	queen_ant_mode_active = saved_queen_ant_mode
 	queen_food_elapsed = clampf(float(state.get("queen_food_elapsed", 0.0)), 0.0, QUEEN_FOOD_INTERVAL)
 	# A colony can lose every queen to intruders; keep zero saved so purchases
 	# remain locked until the player buys a replacement queen.
@@ -371,15 +357,12 @@ func _load_game() -> void:
 	saved_warrior_health = health if health is Array else []
 	var queen_health: Variant = state.get("queen_health", [])
 	saved_queen_health = queen_health if queen_health is Array else []
-	var saved_lifetimes: Variant = state.get("worker_lifetimes", [])
-	saved_worker_lifetimes = saved_lifetimes if saved_lifetimes is Array else []
 	var saved_sources: Variant = state.get("food_sources", [])
 	saved_food_sources = saved_sources if saved_sources is Array else []
 	var positions: Variant = state.get("ant_positions", {})
 	saved_ant_positions = positions if positions is Dictionary else {}
 	var scents: Variant = state.get("scent_fields", {})
 	saved_scent_fields = scents if scents is Dictionary else {}
-	saved_snapshot_mode = saved_queen_ant_mode
 	queen_count = saved_queen_amount
 	worker_count = saved_worker_amount
 	warrior_count = saved_warrior_amount
@@ -397,8 +380,6 @@ func _load_game() -> void:
 	carry_capacity_cost = maxi(1, int(state.get("carry_capacity_cost", UPGRADE_START_COST)))
 	speed_cost = maxi(1, int(state.get("speed_cost", UPGRADE_START_COST)))
 	food_efficiency_cost = maxi(1, int(state.get("food_efficiency_cost", UPGRADE_START_COST)))
-	worker_lifetime_level = maxi(0, int(state.get("worker_lifetime_level", 0)))
-	worker_lifetime_cost = maxi(1, int(state.get("worker_lifetime_cost", UPGRADE_START_COST)))
 	inc1_ant_cost = maxi(1, int(state.get("inc1_ant_cost", INC1_ANT_START_COST)))
 	inc1_queen_cost = maxi(1, int(state.get("inc1_queen_cost", INC1_QUEEN_START_COST)))
 	inc1_carry_cost = maxi(1, int(state.get("inc1_carry_cost", INC1_CARRY_START_COST)))
@@ -426,7 +407,6 @@ func _load_game() -> void:
 	food_efficiency_cost = _cost_after_purchases(UPGRADE_START_COST, 1.3, food_efficiency_level)
 	carry_capacity_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, carry_capacity_level)
 	speed_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, speed_level)
-	worker_lifetime_cost = _cost_after_purchases(UPGRADE_START_COST, 1.15, worker_lifetime_level)
 	inc1_queen_cost = _cost_after_purchases(INC1_QUEEN_START_COST, 1.5, inc1_queen_level)
 	inc1_carry_cost = _cost_after_purchases(INC1_CARRY_START_COST, 1.35, inc1_carry_level)
 	inc1_speed_cost = _cost_after_purchases(INC1_SPEED_START_COST, 1.35, inc1_speed_level)
@@ -435,7 +415,7 @@ func _load_game() -> void:
 	inc1_gathering_time_cost = _cost_after_purchases(INC1_GATHERING_TIME_START_COST, 1.4, inc1_gathering_time_level)
 	has_saved_game = true
 	var offline_seconds := clampf(float(now - update_time), 0.0, MAX_OFFLINE_SECONDS)
-	if not saved_queen_ant_mode and queen_food_elapsed + offline_seconds >= QUEEN_FOOD_INTERVAL:
+	if queen_food_elapsed + offline_seconds >= QUEEN_FOOD_INTERVAL:
 		var total_production_seconds := queen_food_elapsed + offline_seconds
 		var production_ticks := floori(total_production_seconds / QUEEN_FOOD_INTERVAL)
 		var offline_food := production_ticks * saved_queen_amount * (1 + queen_production_level)
@@ -444,7 +424,7 @@ func _load_game() -> void:
 			add_food(offline_food)
 			# Persist the credited amount and a fresh timestamp immediately so
 			# reopening the app cannot credit the same offline interval again.
-			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_farmer_carries, saved_warrior_health, saved_worker_lifetimes, saved_food_sources, saved_ant_positions, saved_scent_fields, saved_queen_health)
+			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_farmer_carries, saved_warrior_health, saved_food_sources, saved_ant_positions, saved_scent_fields, saved_queen_health)
 	economy_changed.emit()
 
 
@@ -459,10 +439,6 @@ func reset_game() -> void:
 	food_amount = STARTING_FOOD
 	proteins = 0
 	queen_food_elapsed = 0.0
-	# Reset can be triggered from either game variant. Clear the mode before
-	# the scene reload so the autoload cannot keep applying the old variant's
-	# background production rules during the transition.
-	queen_ant_mode_active = false
 	queen_count = 1
 	worker_count = 0
 	warrior_count = 0
@@ -488,8 +464,6 @@ func reset_game() -> void:
 	carry_capacity_cost = UPGRADE_START_COST
 	speed_cost = UPGRADE_START_COST
 	food_efficiency_cost = UPGRADE_START_COST
-	worker_lifetime_level = 0
-	worker_lifetime_cost = UPGRADE_START_COST
 	inc1_ant_cost = INC1_ANT_START_COST
 	inc1_queen_cost = INC1_QUEEN_START_COST
 	inc1_carry_cost = INC1_CARRY_START_COST
@@ -513,11 +487,9 @@ func reset_game() -> void:
 	saved_warrior_amount = 0
 	saved_warrior_health = []
 	saved_queen_health = []
-	saved_worker_lifetimes = []
 	saved_food_sources = []
 	saved_ant_positions = {}
 	saved_scent_fields = {}
-	saved_snapshot_mode = false
 	update_time = 0
 	autosave_elapsed = 0.0
 	get_tree().reload_current_scene()

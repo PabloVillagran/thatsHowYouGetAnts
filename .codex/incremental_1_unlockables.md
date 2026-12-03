@@ -71,10 +71,10 @@ This documents the Incremental 1 unlockable plan shown in the in-game Tech Tree.
 ## Warrior unlock
 
 - Defenders cost a constant 100 food each and unlock for purchase after the colony has 25 workers. Their patrol radius starts at 120 world units and constrains only warriors; queens, workers, farmers, and food-source placement are not bounded by it. Worker exploration can take workers outside that radius. Intruder travel distance and simultaneous intruder count grow with the radius.
-- Warrior Damage, Warrior Endurance, Warrior Training, and Patrol Radius are available in both variants after 25 workers. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
+- Warrior Damage, Warrior Endurance, Warrior Training, and Patrol Radius are available after 25 workers. Their costs, effects, and caps are implemented and listed in `.codex/ant_source_behavior_and_plan.md`.
 
 ## Farmer ants
 
-- Farmers permanently unlock after the first defender purchase in either variant.
+- Farmers permanently unlock after the first defender purchase.
 - First purchase costs 200 food; each purchase increases the next cost by 1.8x.
-- Farmers collect protein drops and carry them to the queen. Worker groups do not collect proteins. Farmers do not expire in Queen Ant 1.
+- Farmers collect protein drops and carry them to the queen. Worker groups do not collect proteins.
