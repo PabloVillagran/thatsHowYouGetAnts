@@ -3,7 +3,8 @@ extends Node
 const TechTreeIcon = preload("res://scripts/tech_tree_icon.gd")
 const BRANCHES := {
 	"Colony Upgrades": ["carry_capacity", "speed", "food_source_size", "food_source_amount", "gathering_time"],
-	"Defense Upgrades": ["warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]
+	"Defense Upgrades": ["warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"],
+	"Protein Production": ["farm_yield", "collector_speed"]
 }
 const NODE_DETAILS := {
 	"carry_capacity": ["Carry Capacity", "Workers carry more food each trip.", "Unlocks at 10 workers."],
@@ -15,10 +16,13 @@ const NODE_DETAILS := {
 	"warrior_endurance": ["Warrior Endurance", "Raises warrior maximum health.", "Requires 25 workers."],
 	"warrior_training": ["Warrior Training", "Raises warrior movement speed. Maximum level 5.", "Requires 25 workers."],
 	"warrior_patrol_radius": ["Patrol Radius", "Expands the defended patrol area.", "Requires 25 workers."],
+	"farm_yield": ["Mushroom Yield", "Raises protein yield from all farms by 1.", "Costs food and protein; both costs grow by 1.4x."],
+	"collector_speed": ["Collector Speed", "Raises collector movement speed by 10% per level.", "Available after the first defender; maximum level 5."],
 	"ant_worker": ["Worker", "Workers forage and bring food back to the colony.", "Available from the start."],
 	"ant_defender": ["Defender", "Defenders protect the colony from intruders.", "Unlocks at 25 workers."],
 	"ant_queen": ["Queen", "Queens lead the colony and generate food.", "Buy additional queens after reaching 5 active defenders."],
-	"ant_farmer": ["Farmer", "Farmers gather proteins for the colony.", "Unlocks after buying your first defender."]
+	"ant_farmer": ["Farmer", "Farmers plant and replant mushroom farms.", "One farm per farmer; planting is free."],
+	"ant_collector": ["Collector", "Collectors bring protein drops and mature mushrooms back to queens.", "Unlocks after buying your first defender."]
 }
 
 @onready var ui: CanvasLayer = get_parent()
@@ -166,20 +170,21 @@ func _build_ant_path(content: VBoxContainer) -> void:
 	var defender := _make_role_node("ant_defender")
 	var queen := _make_role_node("ant_queen")
 	var farmer := _make_role_node("ant_farmer")
+	var collector := _make_role_node("ant_collector")
 	grid.add_child(worker)
 	grid.add_child(_make_arrow("→", "25 workers"))
 	grid.add_child(defender)
 	grid.add_child(_make_arrow("→", "5 defenders"))
 	grid.add_child(queen)
 	grid.add_child(Control.new())
+	grid.add_child(_make_arrow("↓", "1 defender"))
 	grid.add_child(Control.new())
 	grid.add_child(_make_arrow("↓", "1 defender"))
 	grid.add_child(Control.new())
 	grid.add_child(Control.new())
-	grid.add_child(Control.new())
-	grid.add_child(Control.new())
 	grid.add_child(farmer)
 	grid.add_child(Control.new())
+	grid.add_child(collector)
 	grid.add_child(Control.new())
 
 
@@ -353,7 +358,8 @@ func _show_description(kind: String, button: Button = null) -> void:
 			"ant_worker": ant_source.worker_ants.size(),
 			"ant_defender": ant_source.warrior_ants.size(),
 			"ant_queen": ant_source.queen_ants.size(),
-			"ant_farmer": ant_source.farmer_ants.size()
+			"ant_farmer": ant_source.farmer_ants.size(),
+			"ant_collector": ant_source.collector_ants.size()
 		}
 		detail_body.text += "\nCurrently active: %s" % role_counts[kind]
 	_refresh_confirmation()
@@ -386,6 +392,7 @@ func _refresh_ant_path() -> void:
 	_set_role_state("ant_defender", ant_source.worker_ants.size() >= ant_source.DEFENDER_UNLOCK_WORKERS)
 	_set_role_state("ant_queen", ant_source.warrior_ants.size() >= ant_source.QUEEN_UNLOCK_DEFENDERS)
 	_set_role_state("ant_farmer", GameState.farmer_unlocked)
+	_set_role_state("ant_collector", GameState.farmer_unlocked)
 
 
 func _set_role_state(kind: String, unlocked: bool) -> void:

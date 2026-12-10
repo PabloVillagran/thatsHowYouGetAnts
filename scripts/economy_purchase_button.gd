@@ -1,6 +1,6 @@
 extends Button
 
-@export_enum("worker", "queen", "warrior", "farmer", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius", "carry_capacity", "speed", "food_source_size", "food_source_amount", "gathering_time") var purchase_kind: String = "worker"
+@export_enum("worker", "queen", "warrior", "farmer", "collector", "farm_yield", "collector_speed", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius", "carry_capacity", "speed", "food_source_size", "food_source_amount", "gathering_time") var purchase_kind: String = "worker"
 @export var icon_only: bool = false
 
 var ant_source
@@ -27,9 +27,7 @@ func _on_pressed() -> void:
 func can_purchase_from_tech_tree() -> bool:
 	if not icon_only:
 		return false
-	var cost := _current_cost()
-	var can_afford := GameState.proteins >= cost if purchase_kind == "queen" else GameState.food_amount >= cost
-	return _is_unlocked() and can_afford and not _at_cap()
+	return _is_unlocked() and _can_afford() and not _at_cap()
 
 
 func purchase_from_tech_tree() -> bool:
@@ -45,6 +43,7 @@ func _purchase() -> bool:
 		"queen": purchased = ant_source.purchase_queen()
 		"warrior": purchased = ant_source.purchase_warrior()
 		"farmer": purchased = ant_source.purchase_farmer()
+		"collector": purchased = ant_source.purchase_collector()
 		_: purchased = ant_source.purchase_upgrade(purchase_kind)
 	if purchased:
 		ant_source.save_colony()
@@ -60,7 +59,7 @@ func _refresh_state(_unused: int = 0) -> void:
 	var cost := _current_cost()
 	var purchase_label := _purchase_label(cost)
 	text = "" if icon_only else purchase_label
-	var can_afford := GameState.proteins >= cost if purchase_kind == "queen" else GameState.food_amount >= cost
+	var can_afford := _can_afford()
 	var can_purchase := unlocked and can_afford and not _at_cap()
 	if icon_only:
 		disabled = false
@@ -73,12 +72,20 @@ func tech_tree_status() -> String:
 	return _purchase_label(_current_cost())
 
 
+func _can_afford() -> bool:
+	if purchase_kind == "queen":
+		return GameState.proteins >= _current_cost()
+	if purchase_kind == "farm_yield":
+		return GameState.food_amount >= GameState.farm_yield_food_cost and GameState.proteins >= GameState.farm_yield_protein_cost
+	return GameState.food_amount >= _current_cost()
+
+
 func _is_unlocked() -> bool:
 	if purchase_kind == "queen":
 		return ant_source.warrior_ants.size() >= ant_source.QUEEN_UNLOCK_DEFENDERS
 	if purchase_kind in ["warrior", "warrior_damage", "warrior_endurance", "warrior_training", "warrior_patrol_radius"]:
 		return ant_source.worker_ants.size() >= ant_source.DEFENDER_UNLOCK_WORKERS
-	if purchase_kind == "farmer":
+	if purchase_kind in ["farmer", "collector", "farm_yield", "collector_speed"]:
 		return GameState.farmer_unlocked
 	match purchase_kind:
 		"worker": return true
@@ -95,6 +102,7 @@ func _at_cap() -> bool:
 	match purchase_kind:
 		"warrior_training": return GameState.warrior_training_level >= 5
 		"warrior_patrol_radius": return GameState.warrior_patrol_radius_level >= ant_source.MAX_PATROL_RADIUS_LEVEL
+		"collector_speed": return GameState.collector_speed_upgrade_level >= 5
 	match purchase_kind:
 		"speed": return minf(2.0, pow(1.1, GameState.inc1_speed_level)) >= 2.0
 		"queen": return ant_source.queen_ants.size() >= 10
@@ -107,6 +115,9 @@ func _current_cost() -> int:
 	match purchase_kind:
 		"warrior": return ant_source.WARRIOR_COST
 		"farmer": return GameState.farmer_cost
+		"collector": return GameState.collector_cost
+		"farm_yield": return GameState.farm_yield_food_cost
+		"collector_speed": return GameState.collector_speed_cost
 		"warrior_damage": return GameState.warrior_damage_cost
 		"warrior_endurance": return GameState.warrior_endurance_cost
 		"warrior_training": return GameState.warrior_training_cost
@@ -126,6 +137,9 @@ func _purchase_label(cost: int) -> String:
 	var label := ""
 	match purchase_kind:
 		"farmer": label = "Farmers %s  |  Buy Farmer" % _format_quantity(ant_source.farmer_ants.size())
+		"collector": label = "Collectors %s  |  Buy Collector" % _format_quantity(ant_source.collector_ants.size())
+		"farm_yield": label = "All Farm Yield +1 protein"
+		"collector_speed": label = "Collector Speed +10%"
 		"warrior": label = "Defenders %s  |  Buy Defender" % _format_quantity(ant_source.warrior_ants.size())
 		"warrior_damage": label = "Warrior Damage +1/attack"
 		"warrior_endurance": label = "Warrior Max Health +4"
@@ -142,8 +156,10 @@ func _purchase_label(cost: int) -> String:
 		"food_source_size": label = "Source Size +25 food/source"
 		"food_source_amount": label = "Food Sources %s / 20  |  +1" % _format_quantity(1 + GameState.inc1_source_amount_level)
 		"gathering_time": label = "Gathering Time -10%"
+	if purchase_kind == "farm_yield":
+		return "%s  Lv.%s  |  Cost: %s food + %s protein" % [label, _format_quantity(GameState.farm_yield_upgrade_level), _format_quantity(GameState.farm_yield_food_cost), _format_quantity(GameState.farm_yield_protein_cost)]
 	var level := _current_level()
-	var level_text := "" if purchase_kind in ["worker", "queen", "warrior", "farmer"] else "  Lv.%s" % _format_quantity(level)
+	var level_text := "" if purchase_kind in ["worker", "queen", "warrior", "farmer", "collector"] else "  Lv.%s" % _format_quantity(level)
 	var resource_name := "proteins" if purchase_kind == "queen" else "food"
 	return "%s%s  |  Cost: %s %s" % [label, level_text, _format_quantity(cost), resource_name]
 
@@ -154,6 +170,8 @@ func _current_level() -> int:
 		"warrior_endurance": return GameState.warrior_endurance_level
 		"warrior_training": return GameState.warrior_training_level
 		"warrior_patrol_radius": return GameState.warrior_patrol_radius_level
+		"farm_yield": return GameState.farm_yield_upgrade_level
+		"collector_speed": return GameState.collector_speed_upgrade_level
 	match purchase_kind:
 		"carry_capacity": return GameState.inc1_carry_level
 		"speed": return GameState.inc1_speed_level

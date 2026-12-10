@@ -300,12 +300,54 @@ theme_override_styles/hover = SubResource("GameButtonHover")
 theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
+[node name="BuyCollectorButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_economy_button")
+purchase_kind = "collector"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
 [node name="BuyFarmerButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
 custom_minimum_size = Vector2(0, 56)
 size_flags_horizontal = 3
 layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "farmer"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
+[node name="FarmYieldButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_economy_button")
+purchase_kind = "farm_yield"
+
+theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
+theme_override_styles/normal = SubResource("GameButtonNormal")
+theme_override_styles/hover = SubResource("GameButtonHover")
+theme_override_styles/pressed = SubResource("GameButtonPressed")
+texture_filter = 1
+
+[node name="CollectorSpeedButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
+custom_minimum_size = Vector2(0, 56)
+size_flags_horizontal = 3
+layout_mode = 2
+script = ExtResource("4_economy_button")
+purchase_kind = "collector_speed"
 
 theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
 theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)

@@ -42,6 +42,7 @@ var queen_count: int = 1
 var worker_count: int = 0
 var warrior_count: int = 0
 var farmer_count: int = 0
+var collector_count: int = 0
 var farmer_unlocked: bool = false
 var warrior_damage_level: int = 0
 var warrior_endurance_level: int = 0
@@ -53,6 +54,12 @@ var warrior_training_cost: int = WARRIOR_TRAINING_START_COST
 var warrior_patrol_radius_cost: int = WARRIOR_PATROL_RADIUS_START_COST
 var worker_cost: int = WORKER_START_COST
 var farmer_cost: int = FARMER_START_COST
+var collector_cost: int = FARMER_START_COST
+var farm_yield_upgrade_level: int = 0
+var farm_yield_food_cost: int = 100
+var farm_yield_protein_cost: int = 1
+var collector_speed_upgrade_level: int = 0
+var collector_speed_cost: int = 150
 var queen_cost: int = QUEEN_START_COST
 const QUEEN_PROTEIN_START_COST: int = 1
 var queen_protein_cost: int = QUEEN_PROTEIN_START_COST
@@ -90,7 +97,9 @@ var has_saved_game: bool = false
 var saved_queen_amount: int = 1
 var saved_worker_amount: int = 0
 var saved_farmer_amount: int = 0
-var saved_farmer_carries: Array = []
+var saved_collector_amount: int = 0
+var saved_collector_carries: Array = []
+var saved_mushroom_farms: Array = []
 var saved_warrior_amount: int = 0
 var saved_warrior_health: Array = []
 var saved_queen_health: Array = []
@@ -207,12 +216,14 @@ func _cost_after_purchases(start_cost: int, multiplier: float, purchases: int) -
 	return cost
 
 
-func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, farmer_carries: Array, warrior_health: Array = [], food_sources: Array = [], ant_positions: Dictionary = {}, scent_fields: Dictionary = {}, queen_health: Array = []) -> void:
+func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farmer_amount: int, collector_amount: int, collector_carries: Array, warrior_health: Array = [], food_sources: Array = [], ant_positions: Dictionary = {}, scent_fields: Dictionary = {}, queen_health: Array = [], mushroom_farms: Array = []) -> void:
 	queen_count = queen_amount
 	worker_count = worker_amount
 	warrior_count = warrior_amount
 	farmer_count = farmer_amount
-	saved_farmer_carries = farmer_carries.duplicate(true)
+	collector_count = collector_amount
+	saved_collector_carries = collector_carries.duplicate(true)
+	saved_mushroom_farms = mushroom_farms.duplicate(true)
 	var state := {
 		"update_time": int(Time.get_unix_time_from_system()),
 		"queen_food_elapsed": queen_food_elapsed,
@@ -222,8 +233,10 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"worker_amount": worker_amount,
 		"warrior_amount": warrior_amount,
 		"farmer_amount": farmer_amount,
+		"collector_amount": collector_amount,
 		"farmer_unlocked": farmer_unlocked,
-		"farmer_carries": farmer_carries,
+		"collector_carries": collector_carries,
+		"mushroom_farms": mushroom_farms,
 		"warrior_health": warrior_health,
 		"queen_health": queen_health,
 		"food_sources": food_sources,
@@ -235,6 +248,9 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 		"warrior_patrol_radius_level": warrior_patrol_radius_level,
 		"worker_cost": worker_cost,
 		"farmer_cost": farmer_cost,
+		"collector_cost": collector_cost,
+		"farm_yield_upgrade_level": farm_yield_upgrade_level,
+		"collector_speed_upgrade_level": collector_speed_upgrade_level,
 		"queen_cost": queen_cost,
 		"queen_protein_cost": queen_protein_cost,
 		"queen_production_level": queen_production_level,
@@ -295,6 +311,9 @@ func save_game(queen_amount: int, worker_amount: int, warrior_amount: int, farme
 	saved_worker_amount = worker_amount
 	saved_warrior_amount = warrior_amount
 	saved_farmer_amount = farmer_amount
+	saved_collector_amount = collector_amount
+	saved_collector_carries = collector_carries.duplicate(true)
+	saved_mushroom_farms = mushroom_farms.duplicate(true)
 	saved_warrior_health = warrior_health
 	saved_queen_health = queen_health.duplicate(true)
 	saved_food_sources = food_sources.duplicate(true)
@@ -346,9 +365,14 @@ func _load_game() -> void:
 	saved_queen_amount = maxi(0, int(state.get("queen_amount", 1)))
 	saved_worker_amount = maxi(0, int(state.get("worker_amount", 0)))
 	saved_warrior_amount = maxi(0, int(state.get("warrior_amount", 0)))
-	saved_farmer_amount = maxi(0, int(state.get("farmer_amount", 0)))
-	var farmer_carries: Variant = state.get("farmer_carries", [])
-	saved_farmer_carries = farmer_carries if farmer_carries is Array else []
+	var has_collector_save := state.has("collector_amount")
+	var legacy_farmer_amount := maxi(0, int(state.get("farmer_amount", 0)))
+	saved_farmer_amount = legacy_farmer_amount if has_collector_save else 0
+	saved_collector_amount = maxi(0, int(state.get("collector_amount", legacy_farmer_amount)))
+	var collector_carries: Variant = state.get("collector_carries", state.get("farmer_carries", []))
+	saved_collector_carries = collector_carries if collector_carries is Array else []
+	var saved_farms: Variant = state.get("mushroom_farms", [])
+	saved_mushroom_farms = saved_farms if saved_farms is Array else []
 	warrior_damage_level = maxi(0, int(state.get("warrior_damage_level", 0)))
 	warrior_endurance_level = maxi(0, int(state.get("warrior_endurance_level", 0)))
 	warrior_training_level = clampi(int(state.get("warrior_training_level", 0)), 0, 5)
@@ -361,15 +385,24 @@ func _load_game() -> void:
 	saved_food_sources = saved_sources if saved_sources is Array else []
 	var positions: Variant = state.get("ant_positions", {})
 	saved_ant_positions = positions if positions is Dictionary else {}
+	if not has_collector_save and not saved_ant_positions.has("collectors"):
+		saved_ant_positions["collectors"] = saved_ant_positions.get("farmers", [])
 	var scents: Variant = state.get("scent_fields", {})
 	saved_scent_fields = scents if scents is Dictionary else {}
 	queen_count = saved_queen_amount
 	worker_count = saved_worker_amount
 	warrior_count = saved_warrior_amount
 	farmer_count = saved_farmer_amount
+	collector_count = saved_collector_amount
 	farmer_unlocked = bool(state.get("farmer_unlocked", saved_warrior_amount > 0))
 	worker_cost = maxi(1, int(state.get("worker_cost", WORKER_START_COST)))
-	farmer_cost = maxi(1, int(state.get("farmer_cost", FARMER_START_COST)))
+	farmer_cost = FARMER_START_COST if not has_collector_save else maxi(1, int(state.get("farmer_cost", FARMER_START_COST)))
+	collector_cost = maxi(1, int(state.get("collector_cost", state.get("farmer_cost", FARMER_START_COST))))
+	farm_yield_upgrade_level = maxi(0, int(state.get("farm_yield_upgrade_level", 0)))
+	farm_yield_food_cost = _cost_after_purchases(100, 1.4, farm_yield_upgrade_level)
+	farm_yield_protein_cost = _cost_after_purchases(1, 1.4, farm_yield_upgrade_level)
+	collector_speed_upgrade_level = clampi(int(state.get("collector_speed_upgrade_level", 0)), 0, 5)
+	collector_speed_cost = _cost_after_purchases(150, 1.5, collector_speed_upgrade_level)
 	queen_cost = maxi(1, int(state.get("queen_cost", QUEEN_START_COST)))
 	queen_protein_cost = maxi(1, int(state.get("queen_protein_cost", QUEEN_PROTEIN_START_COST)))
 	queen_production_level = maxi(0, int(state.get("queen_production_level", 0)))
@@ -399,6 +432,10 @@ func _load_game() -> void:
 	# existing colonies without resetting food, ants, or upgrade levels.
 	queen_protein_cost = _cost_after_purchases(QUEEN_PROTEIN_START_COST, 5.0, saved_queen_amount - 1)
 	farmer_cost = _cost_after_purchases(FARMER_START_COST, 1.8, saved_farmer_amount)
+	collector_cost = _cost_after_purchases(FARMER_START_COST, 1.8, saved_collector_amount)
+	farm_yield_food_cost = _cost_after_purchases(100, 1.4, farm_yield_upgrade_level)
+	farm_yield_protein_cost = _cost_after_purchases(1, 1.4, farm_yield_upgrade_level)
+	collector_speed_cost = _cost_after_purchases(150, 1.5, collector_speed_upgrade_level)
 	warrior_damage_cost = _cost_after_purchases(WARRIOR_DAMAGE_START_COST, 1.15, warrior_damage_level)
 	warrior_endurance_cost = _cost_after_purchases(WARRIOR_ENDURANCE_START_COST, 1.15, warrior_endurance_level)
 	warrior_training_cost = _cost_after_purchases(WARRIOR_TRAINING_START_COST, 1.7, warrior_training_level)
@@ -424,7 +461,7 @@ func _load_game() -> void:
 			add_food(offline_food)
 			# Persist the credited amount and a fresh timestamp immediately so
 			# reopening the app cannot credit the same offline interval again.
-			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_farmer_carries, saved_warrior_health, saved_food_sources, saved_ant_positions, saved_scent_fields, saved_queen_health)
+			save_game(saved_queen_amount, saved_worker_amount, saved_warrior_amount, saved_farmer_amount, saved_collector_amount, saved_collector_carries, saved_warrior_health, saved_food_sources, saved_ant_positions, saved_scent_fields, saved_queen_health, saved_mushroom_farms)
 	economy_changed.emit()
 
 
@@ -443,6 +480,7 @@ func reset_game() -> void:
 	worker_count = 0
 	warrior_count = 0
 	farmer_count = 0
+	collector_count = 0
 	farmer_unlocked = false
 	warrior_damage_level = 0
 	warrior_endurance_level = 0
@@ -454,6 +492,12 @@ func reset_game() -> void:
 	warrior_patrol_radius_cost = WARRIOR_PATROL_RADIUS_START_COST
 	worker_cost = WORKER_START_COST
 	farmer_cost = FARMER_START_COST
+	collector_cost = FARMER_START_COST
+	farm_yield_upgrade_level = 0
+	farm_yield_food_cost = 100
+	farm_yield_protein_cost = 1
+	collector_speed_upgrade_level = 0
+	collector_speed_cost = 150
 	queen_cost = QUEEN_START_COST
 	queen_protein_cost = QUEEN_PROTEIN_START_COST
 	queen_production_level = 0
@@ -483,7 +527,9 @@ func reset_game() -> void:
 	saved_queen_amount = 1
 	saved_worker_amount = 0
 	saved_farmer_amount = 0
-	saved_farmer_carries = []
+	saved_collector_amount = 0
+	saved_collector_carries = []
+	saved_mushroom_farms = []
 	saved_warrior_amount = 0
 	saved_warrior_health = []
 	saved_queen_health = []

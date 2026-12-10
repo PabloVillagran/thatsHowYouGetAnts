@@ -75,6 +75,9 @@ This documents the Incremental 1 unlockable plan shown in the in-game Tech Tree.
 
 ## Farmer ants
 
-- Farmers permanently unlock after the first defender purchase.
-- First purchase costs 200 food; each purchase increases the next cost by 1.8x.
-- Farmers collect protein drops and carry them to the queen. Worker groups do not collect proteins.
+- Farmers permanently unlock after the first defender purchase and cost 200 food, with each next cost multiplied by 1.8.
+- Each farmer maintains one free mushroom farm. Farms mature after 30 seconds, yield once, and are replanted by their farmer after harvest or destruction. Farmers do not collect proteins directly.
+- Each farm yields 2 proteins at base level. The colony-wide Farm Yield upgrade starts at 100 food + 1 protein, adds +1 protein to every harvest, has no cap, and multiplies each next resource cost by 1.4.
+- Collectors independently unlock after the first defender purchase and cost 200 food, with each next cost multiplied by 1.8. They collect the nearest available protein drop or mature farm, then carry proteins to the nearest queen. Collector Speed starts at 150 food, adds 10% multiplicative speed per level, raises its next cost by 1.5, and is capped at 5 levels.
+- Intruders stop at farms and deal 2 damage per second. Farms have 10 health; destruction halts growth and harvesting, removes the farm, and makes assigned ants release it.
+- Farm position, growth, health, upgrade levels, and collector carries persist. Legacy farmer counts, costs, carries, and positions migrate to Collectors; older saves begin with no Farmers or farms. Protein drops from defeated intruders remain a separate source. Workers ignore protein drops and farms.

@@ -51,7 +51,9 @@ func initialize_protein(amount: int) -> void:
 
 
 func initialize_leaf(amount: int) -> void:
-	initialize(amount, Color.WHITE, 1.0, true)
+	initialize(amount, Color.WHITE, 1.0, false)
+	# Leaves dropped by a twig are food for workers as well as player pickups.
+	add_to_group("food_polygons")
 	collectible_kind = "leaf"
 	color = Color(1.0, 1.0, 1.0, 0.0)
 	var leaf_sprite := Sprite2D.new()

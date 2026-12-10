@@ -26,6 +26,11 @@ func _draw() -> void:
 				_draw_leaf()
 			else:
 				_draw_shield()
+		"collector", "ant_collector":
+			_draw_ant()
+			_draw_basket()
+		"farm_yield": _draw_mushroom()
+		"collector_speed": _draw_boot()
 		"carry_capacity": _draw_crate()
 		"speed": _draw_lightning()
 		"gathering_time": _draw_hourglass()
@@ -69,6 +74,25 @@ func _draw_leaf() -> void:
 	draw_line(Vector2(-13, 12), Vector2(10, -11), PALE, 2.0, true)
 	draw_line(Vector2(-3, 2), Vector2(-3, -7), PALE, 1.5, true)
 	draw_line(Vector2(3, -4), Vector2(10, -3), PALE, 1.5, true)
+
+
+func _draw_basket() -> void:
+	draw_rect(Rect2(-12, 0, 24, 15), GOLD, false, 3.0)
+	draw_line(Vector2(-9, 3), Vector2(9, 3), PALE, 2.0, true)
+	draw_line(Vector2(-7, 8), Vector2(7, 8), PALE, 2.0, true)
+	draw_line(Vector2(-15, -1), Vector2(0, -12), GOLD, 2.0, true)
+	draw_line(Vector2(0, -12), Vector2(15, -1), GOLD, 2.0, true)
+
+
+func _draw_mushroom() -> void:
+	draw_rect(Rect2(-4, -1, 8, 17), PALE)
+	var cap := PackedVector2Array([
+		Vector2(-16, 1), Vector2(-14, -5), Vector2(-9, -11), Vector2(-3, -14),
+		Vector2(4, -14), Vector2(11, -10), Vector2(15, -4), Vector2(16, 1),
+	])
+	draw_colored_polygon(cap, Color("#bd7655"))
+	draw_circle(Vector2(-6, -5), 2.0, PALE)
+	draw_circle(Vector2(5, -8), 2.0, PALE)
 
 
 func _draw_crate() -> void:
