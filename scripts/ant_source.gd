@@ -1930,6 +1930,7 @@ func _update_worm_spawn(delta: float) -> void:
 	intruder_node.position = start_position
 	intruder_node.rotation = travel_angle
 	add_child(intruder_node)
+	MusicManager.play_invader_stomp()
 	intruders.append({
 		"node": intruder_node,
 		"sprite": intruder_sprite,
@@ -2158,6 +2159,7 @@ func _spawn_food_source() -> void:
 
 
 func _on_food_source_depleted(source: Node2D) -> void:
+	MusicManager.play_food_crunch()
 	food_trails.erase(source.get_instance_id())
 	if random.randi_range(1, SUPER_FOOD_DROP_CHANCE_OUT_OF) <= SUPER_FOOD_DROP_CHANCE_IN:
 		_spawn_super_food(source)

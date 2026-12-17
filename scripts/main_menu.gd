@@ -1,10 +1,23 @@
 extends Control
 
+@onready var _options_overlay: Control = $OptionsOverlay
+@onready var _music_slider: HSlider = $OptionsOverlay/OptionsPanel/MusicSlider
+@onready var _effects_slider: HSlider = $OptionsOverlay/OptionsPanel/EffectsSlider
+@onready var _music_label: Label = $OptionsOverlay/OptionsPanel/MusicLabel
+@onready var _effects_label: Label = $OptionsOverlay/OptionsPanel/EffectsLabel
+
 
 func _ready() -> void:
 	$CenterContainer/MenuArt/PlayButton.pressed.connect(_on_play_pressed)
-	$CenterContainer/MenuArt/ResetButton.pressed.connect(_on_reset_pressed)
+	$CenterContainer/MenuArt/OptionsButton.pressed.connect(_on_options_pressed)
 	$CenterContainer/MenuArt/ExitButton.pressed.connect(_on_exit_pressed)
+	$OptionsOverlay/OptionsPanel/CloseButton.pressed.connect(_on_options_closed)
+	_music_slider.value = MusicManager.music_volume_percent
+	_effects_slider.value = MusicManager.effects_volume_percent
+	_music_slider.value_changed.connect(_on_music_volume_changed)
+	_effects_slider.value_changed.connect(_on_effects_volume_changed)
+	_effects_slider.drag_ended.connect(_on_effects_slider_drag_ended)
+	_update_volume_labels()
 
 
 func _on_play_pressed() -> void:
@@ -13,8 +26,31 @@ func _on_play_pressed() -> void:
 		push_error("Could not start the game: %s" % error_string(error))
 
 
-func _on_reset_pressed() -> void:
-	GameState.reset_game()
+func _on_options_pressed() -> void:
+	_options_overlay.show()
+
+
+func _on_options_closed() -> void:
+	_options_overlay.hide()
+
+
+func _on_music_volume_changed(value: float) -> void:
+	MusicManager.set_music_volume(value)
+	_update_volume_labels()
+
+
+func _on_effects_volume_changed(value: float) -> void:
+	MusicManager.set_effects_volume(value)
+	_update_volume_labels()
+
+
+func _on_effects_slider_drag_ended(_value_changed: bool) -> void:
+	MusicManager.play_crunch_preview()
+
+
+func _update_volume_labels() -> void:
+	_music_label.text = "MUSIC  %d%%" % roundi(_music_slider.value)
+	_effects_label.text = "SOUND EFFECTS  %d%%" % roundi(_effects_slider.value)
 
 
 func _on_exit_pressed() -> void:
