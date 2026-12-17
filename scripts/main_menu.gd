@@ -5,9 +5,12 @@ extends Control
 @onready var _effects_slider: HSlider = $OptionsOverlay/OptionsPanel/EffectsSlider
 @onready var _music_label: Label = $OptionsOverlay/OptionsPanel/MusicLabel
 @onready var _effects_label: Label = $OptionsOverlay/OptionsPanel/EffectsLabel
+@onready var _background: TextureRect = $Background
 
 
 func _ready() -> void:
+	_update_background(GameState.background_skin)
+	GameState.background_skin_changed.connect(_update_background)
 	$CenterContainer/MenuArt/PlayButton.pressed.connect(_on_play_pressed)
 	$CenterContainer/MenuArt/OptionsButton.pressed.connect(_on_options_pressed)
 	$CenterContainer/MenuArt/ExitButton.pressed.connect(_on_exit_pressed)
@@ -18,6 +21,13 @@ func _ready() -> void:
 	_effects_slider.value_changed.connect(_on_effects_volume_changed)
 	_effects_slider.drag_ended.connect(_on_effects_slider_drag_ended)
 	_update_volume_labels()
+
+
+func _update_background(skin_id: String) -> void:
+	var background_texture := GameState.get_background_skin_texture(skin_id)
+	_background.texture = background_texture
+	var background_material := _background.material as ShaderMaterial
+	background_material.set_shader_parameter("background_texture", background_texture)
 
 
 func _on_play_pressed() -> void:

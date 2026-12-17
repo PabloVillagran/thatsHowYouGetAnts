@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
 [ext_resource type="Texture2D" path="res://assets/GUI/FreeDemo.png" id="2_ui_atlas"]
+[ext_resource type="Texture2D" path="res://assets/Backgrounds/Grass.png" id="3_grass"]
+[ext_resource type="Shader" path="res://shaders/menu_grass_background.gdshader" id="4_grass_shader"]
 
 [sub_resource type="AtlasTexture" id="MenuFrameAtlas"]
 atlas = ExtResource("2_ui_atlas")
@@ -45,6 +47,11 @@ texture_margin_top = 7.0
 texture_margin_right = 8.0
 texture_margin_bottom = 7.0
 
+[sub_resource type="ShaderMaterial" id="MenuGrassMaterial"]
+shader = ExtResource("4_grass_shader")
+shader_parameter/background_texture = ExtResource("3_grass")
+shader_parameter/contrast = 0.5
+
 [node name="MainMenu" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -54,14 +61,19 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.075, 0.09, 0.045, 1)
+mouse_filter = 2
+material = SubResource("MenuGrassMaterial")
+texture_filter = 1
+texture = ExtResource("3_grass")
+expand_mode = 1
+stretch_mode = 1
 
 [node name="CenterContainer" type="CenterContainer" parent="."]
 layout_mode = 1
