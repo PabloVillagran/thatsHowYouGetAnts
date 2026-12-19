@@ -109,8 +109,12 @@ func _has_ui_touch() -> bool:
 
 
 func _is_over_action_area(screen_position: Vector2) -> bool:
-	var action_area: Control = get_parent().get_node_or_null("UI/PurchaseScroll") as Control
-	return action_area != null and action_area.visible and action_area.get_global_rect().has_point(screen_position)
+	# The tech tree is added after the camera enters the scene.
+	for path in [^"UI/TechTreePanel", ^"UI/PurchaseScroll", ^"UI/AntCounter"]:
+		var area := get_parent().get_node_or_null(path) as Control
+		if area != null and area.is_visible_in_tree() and area.get_global_rect().has_point(screen_position):
+			return true
+	return false
 
 
 func _touch_distance() -> float:

@@ -1,5 +1,6 @@
 extends Polygon2D
 
+const ProteinSprite := preload("res://scripts/protein_sprite.gd")
 const LEAF_TEXTURE: Texture2D = preload("res://assets/Food/Leaf.png")
 
 signal depleted(drop: Node2D)
@@ -44,10 +45,10 @@ func initialize(amount: int, tint: Color = Color(1.0, 0.78, 0.18, 1.0), size: fl
 
 
 func initialize_protein(amount: int) -> void:
-	resource_type = "protein"
-	initialize(amount, Color(0.68, 0.35, 0.92, 1.0), 3.0, false)
+	initialize(amount, Color.TRANSPARENT)
 	resource_type = "protein"
 	add_to_group("protein_drops")
+	add_child(ProteinSprite.new(false, 10.0))
 
 
 func initialize_leaf(amount: int) -> void:

@@ -8,9 +8,34 @@ const FOOD_DROP_SCENE: PackedScene = preload("res://scenes/food_drop.tscn")
 const SUPER_FOOD_SCENE: PackedScene = preload("res://scenes/super_food.tscn")
 const TWIG_COLLECTIBLE_SCENE: PackedScene = preload("res://scenes/twig_collectible.tscn")
 const MUSHROOM_FARM_SCENE: PackedScene = preload("res://scenes/mushroom_farm.tscn")
-const BEETLE_TEXTURE: Texture2D = preload("res://assets/Intruders/Beetle.png")
-const LADYBUG_TEXTURE: Texture2D = preload("res://assets/Intruders/Ladybug.png")
-const WORM_TEXTURE: Texture2D = preload("res://assets/Intruders/Worm.png")
+const INTRUDER_SPECIES := ["beetle", "ladybug", "worm"]
+const INTRUDER_SKINS := {
+	"grass": {
+		"beetle": preload("res://assets/Intruders/Beetle.png"),
+		"ladybug": preload("res://assets/Intruders/Ladybug.png"),
+		"worm": preload("res://assets/Intruders/Worm.png"),
+	},
+	"beach": {
+		"beetle": preload("res://assets/Intruders/BeetleBeach.png"),
+		"ladybug": preload("res://assets/Intruders/LadybugBeach.png"),
+		"worm": preload("res://assets/Intruders/WormBeach.png"),
+	},
+	"void": {
+		"beetle": preload("res://assets/Intruders/BeetleVoid.png"),
+		"ladybug": preload("res://assets/Intruders/LadybugVoid.png"),
+		"worm": preload("res://assets/Intruders/WormVoid.png"),
+	},
+	"street": {
+		"beetle": preload("res://assets/Intruders/BeetleStreet.png"),
+		"ladybug": preload("res://assets/Intruders/LadybugStreet.png"),
+		"worm": preload("res://assets/Intruders/WormStreet.png"),
+	},
+	"soil": {
+		"beetle": preload("res://assets/Intruders/BeetleSoil.png"),
+		"ladybug": preload("res://assets/Intruders/LadybugSoil.png"),
+		"worm": preload("res://assets/Intruders/WormSoil.png"),
+	},
+}
 const QUEEN_Z_INDEX: int = 2
 const WARRIOR_Z_INDEX: int = 3
 const WORKER_Z_INDEX: int = 4
@@ -28,6 +53,14 @@ const WORKER_COUNT: int = 10
 const WARRIOR_COUNT: int = 3
 const ARRIVAL_TOLERANCE: float = 2.0
 const QUEEN_DROP_HALF_SIZE: float = 5.0
+const NEST_TEXTURES := {
+	"grass": preload("res://assets/Ants/QueenNest.png"),
+	"beach": preload("res://assets/Ants/QueenNestBeach.png"),
+	"void": preload("res://assets/Ants/QueenNestVoid.png"),
+	"soil": preload("res://assets/Ants/QueenNestSoil.png"),
+	"street": preload("res://assets/Ants/QueenNestStreet.png"),
+}
+const STORES_TEXTURE := preload("res://assets/Ants/QueenStores.png")
 const STOCKPILE_SLOT_SPACING: float = 3.0
 const FOOD_TRAIL_FADE_RATE: float = 0.025
 const ROUTE_SCENT_FADE_RATE: float = 0.06
@@ -92,10 +125,9 @@ var mushroom_farms_container: Node2D
 var random := RandomNumberGenerator.new()
 var intruders: Array[Dictionary] = []
 var worm_spawn_remaining: float = 0.0
-var patrol_boundary: Polygon2D
 var super_food_speed_remaining: float = 0.0
-var stockpile_groups: Array[Dictionary] = []
-var stockpile_background_skin: String = "grass"
+var queen_nests: Array[Sprite2D] = []
+var nest_texture: Texture2D = NEST_TEXTURES["grass"]
 var queen_path_lines: Array[Line2D] = []
 var queen_path_phases: Array[float] = []
 var queen_path_amplitudes: Array[float] = []
@@ -104,6 +136,7 @@ var queen_path_amplitudes: Array[float] = []
 func _ready() -> void:
 	add_to_group("ant_colonies")
 	GameState.food_changed.connect(_on_stockpile_food_changed)
+	GameState.background_skin_changed.connect(_update_intruder_skins)
 	random.randomize()
 	# Keep the shared spawn origin at the viewport center on scene entry.
 	position = get_viewport_rect().size * 0.5
@@ -111,10 +144,10 @@ func _ready() -> void:
 	mushroom_farms_container.name = "MushroomFarms"
 	add_child(mushroom_farms_container)
 	_restore_mushroom_farms(GameState.saved_mushroom_farms)
-	_draw_patrol_radius()
 	_schedule_intruder()
 	_spawn_colonies()
-	_create_stockpile_visual()
+	set_stockpile_background_skin(GameState.background_skin)
+	_update_stockpile_visual()
 	_spawn_initial_food_sources()
 	if GameState.has_saved_game:
 		_restore_scent_fields(GameState.saved_scent_fields)
@@ -600,7 +633,6 @@ func _spawn_colonies() -> void:
 		farmer_ants[index].farm_source = mushroom_farms[index]
 		farmer_ants[index].forage_state = "waiting_farm"
 	_set_idle_queens()
-	_refresh_patrol_boundary()
 	GameState.queen_count = queen_ants.size()
 	GameState.worker_count = worker_ants.size()
 	GameState.warrior_count = warrior_ants.size()
@@ -634,115 +666,36 @@ func _highlight_queens_for_stockpile_delivery(amount: int) -> void:
 			queen.flash_delivery()
 
 
-func _create_stockpile_visual() -> void:
-	_ensure_stockpile_groups()
-	set_stockpile_background_skin(GameState.background_skin)
-	_update_stockpile_visual()
-
-
 func set_stockpile_background_skin(skin_id: String) -> void:
-	stockpile_background_skin = skin_id
-	_ensure_stockpile_groups()
-	for group in stockpile_groups:
-		var patch := group["patch"] as Polygon2D
-		patch.texture = GameState.get_background_skin_texture(skin_id)
-		patch.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		var texture_uv := PackedVector2Array()
-		for point in patch.polygon:
-			var world_point := to_global(patch.position + point)
-			texture_uv.append(world_point / 125.4)
-		patch.uv = texture_uv
-	_update_stockpile_visual()
-
-
-func _make_stockpile_layer(layer_name: String, radius_x: float, radius_y: float, layer_z: int, center: Vector2) -> Polygon2D:
-	var layer := Polygon2D.new()
-	layer.name = layer_name
-	layer.position = center
-	layer.z_index = layer_z
-	var outline := PackedVector2Array()
-	for index in range(48):
-		var angle := TAU * float(index) / 48.0
-		var edge_noise := 0.94 + 0.06 * sin(angle * 5.0 + 0.7)
-		outline.append(Vector2(cos(angle) * radius_x, sin(angle) * radius_y) * edge_noise)
-	layer.polygon = outline
-	add_child(layer)
-	return layer
+	nest_texture = NEST_TEXTURES.get(skin_id, NEST_TEXTURES["grass"])
+	for nest in queen_nests:
+		nest.texture = nest_texture
 
 
 func _update_stockpile_visual() -> void:
-	_ensure_stockpile_groups()
+	while queen_nests.size() > queen_ants.size():
+		queen_nests.pop_back().queue_free()
+	while queen_nests.size() < queen_ants.size():
+		var nest := Sprite2D.new()
+		nest.name = "QueenNest_%d" % queen_nests.size()
+		nest.texture = nest_texture
+		nest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		nest.z_index = -1
+		add_child(nest)
+		var stores := Sprite2D.new()
+		stores.name = "Stores"
+		stores.texture = STORES_TEXTURE
+		nest.add_child(stores)
+		queen_nests.append(nest)
+
 	var ant_count := GameState.worker_count + GameState.warrior_count + GameState.farmer_count + GameState.collector_count + GameState.queen_count
-	var next_ant_cost := GameState.inc1_ant_cost
-	var threshold := maxi(1, next_ant_cost * maxi(1, ant_count))
+	var threshold := maxi(1, GameState.inc1_ant_cost * maxi(1, ant_count))
 	var fullness := clampf(float(GameState.food_amount) / float(threshold), 0.0, 1.0)
-	var visible_brightness := 0.0 if GameState.food_amount <= 0 else 0.24 + 0.76 * sqrt(fullness)
-	var patch_tint := Color(0.52, 0.73, 0.28)
-	var middle_tint := Color(0.9, 0.63, 0.34)
-	match stockpile_background_skin:
-		"beach":
-			patch_tint = Color(1.0, 0.82, 0.52)
-			middle_tint = Color(0.95, 0.70, 0.40)
-		"void":
-			patch_tint = Color(0.58, 0.65, 0.82)
-			middle_tint = Color(0.82, 0.64, 0.39)
-		"soil":
-			patch_tint = Color(1.0, 0.78, 0.55)
-			middle_tint = Color(0.88, 0.55, 0.31)
-	for group_index in range(stockpile_groups.size()):
-		var group: Dictionary = stockpile_groups[group_index]
-		var queen := group["queen"] as AntParticle
-		if is_instance_valid(queen):
-			var center := queen.idle_anchor
-			var previous_center: Vector2 = group["center"]
-			(group["patch"] as Polygon2D).position = center
-			(group["middle"] as Polygon2D).position = center
-			(group["core"] as Polygon2D).position = center
-			var group_grains: Array[Polygon2D] = group["grains"]
-			for grain in group_grains:
-				grain.position += center - previous_center
-			group["center"] = center
-		(group["patch"] as Polygon2D).color = Color(patch_tint.r, patch_tint.g, patch_tint.b, visible_brightness * 0.72)
-		(group["middle"] as Polygon2D).color = Color(middle_tint.r, middle_tint.g, middle_tint.b, visible_brightness * 0.82)
-		(group["core"] as Polygon2D).color = Color(1.0, 0.8, 0.48, visible_brightness * 0.92)
-		var grains: Array[Polygon2D] = group["grains"]
-		for index in range(grains.size()):
-			var visible_fraction := clampf(visible_brightness * 1.8 - float(index % 9) / 10.0, 0.0, 1.0)
-			grains[index].color = Color(0.98, 0.81, 0.54, visible_fraction)
-
-
-func _ensure_stockpile_groups() -> void:
-	while stockpile_groups.size() < queen_ants.size():
-		var index := stockpile_groups.size()
-		var queen := queen_ants[index]
-		var center := queen.idle_anchor
-		var group_grains: Array[Polygon2D] = []
-		var patch := _make_stockpile_layer("FoodStockpile_%d" % index, 30.0, 20.0, -3, center)
-		var middle := _make_stockpile_layer("FoodStockpileMiddle_%d" % index, 21.0, 14.0, -2, center)
-		var core := _make_stockpile_layer("FoodStockpileCore_%d" % index, 11.0, 8.0, -1, center)
-		var random_grain := RandomNumberGenerator.new()
-		random_grain.seed = 483921 + index * 7919
-		for grain_index in range(54):
-			var grain := Polygon2D.new()
-			grain.name = "FoodGrain_%d_%d" % [index, grain_index]
-			grain.z_index = 0
-			grain.color = Color(0.95, 0.78, 0.51, 0.0)
-			var radius := random_grain.randf_range(0.45, 0.8)
-			var grain_polygon := PackedVector2Array()
-			for point_index in range(7):
-				var angle := TAU * float(point_index) / 7.0
-				grain_polygon.append(Vector2(cos(angle), sin(angle)) * radius)
-			grain.polygon = grain_polygon
-			grain.position = center + Vector2(random_grain.randf_range(-27.0, 27.0), random_grain.randf_range(-17.0, 17.0))
-			add_child(grain)
-			group_grains.append(grain)
-		patch.texture = GameState.get_background_skin_texture(stockpile_background_skin)
-		patch.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		var texture_uv := PackedVector2Array()
-		for point in patch.polygon:
-			texture_uv.append(to_global(center + point) / 125.4)
-		patch.uv = texture_uv
-		stockpile_groups.append({"queen": queen, "patch": patch, "middle": middle, "core": core, "grains": group_grains, "center": center})
+	var brightness := 0.0 if GameState.food_amount <= 0 else 0.24 + 0.76 * sqrt(fullness)
+	for index in queen_nests.size():
+		var nest := queen_nests[index]
+		nest.position = queen_ants[index].idle_anchor
+		nest.get_node("Stores").modulate.a = brightness
 
 
 func _create_ant(ant_type) -> AntParticle:
@@ -1492,47 +1445,12 @@ func _update_queen_paths() -> void:
 			path.add_point(first_queen.idle_anchor.lerp(second_queen.idle_anchor, progress) + offset)
 
 
-func _draw_patrol_radius() -> void:
-	patrol_boundary = Polygon2D.new()
-	patrol_boundary.name = "PatrolRadius"
-	add_child(patrol_boundary)
-	_refresh_patrol_boundary()
-
-
-func _refresh_patrol_boundary() -> void:
-	if not is_instance_valid(patrol_boundary):
-		return
-	for old_circle in get_tree().get_nodes_in_group("patrol_circles"):
-		old_circle.queue_free()
-	var circles := queen_ants.size() if not queen_ants.is_empty() else 1
-	var vertices := PackedVector2Array()
-	var segments: Array[PackedInt32Array] = []
-	const SEGMENT_COUNT: int = 64
-	for index in range(SEGMENT_COUNT):
-		var direction := Vector2.RIGHT.rotated(TAU * index / SEGMENT_COUNT)
-		vertices.append(direction * _patrol_radius())
-		vertices.append(direction * (_patrol_radius() - 1.0))
-		var next := (index + 1) % SEGMENT_COUNT
-		segments.append(PackedInt32Array([index * 2, next * 2, next * 2 + 1, index * 2 + 1]))
-	for circle_index in range(circles):
-		var circle := Polygon2D.new()
-		circle.name = "PatrolCircle_%d" % circle_index
-		circle.add_to_group("patrol_circles")
-		circle.color = Color(0.45, 0.7, 0.85, 0.45)
-		circle.z_index = -2
-		circle.position = queen_ants[circle_index].idle_anchor if circle_index < queen_ants.size() else QUEEN_SPAWN_POSITION
-		add_child(circle)
-		circle.polygon = vertices
-		circle.polygons = segments
-
-
 func _spawn_warrior(health: int) -> void:
 	var warrior := _create_ant(AntParticle.AntType.WARRIOR)
 	warrior.position = QUEEN_SPAWN_POSITION
 	warrior.combat_health = health
 	warrior.set_state(AntParticle.State.walking)
 	warrior_ants.append(warrior)
-	_refresh_patrol_boundary()
 
 
 func _spawn_farmer() -> AntParticle:
@@ -1549,6 +1467,7 @@ func _spawn_collector() -> AntParticle:
 	var collector := _create_ant(AntParticle.AntType.COLLECTOR)
 	collector.position = QUEEN_SPAWN_POSITION
 	collector.idle_anchor = collector.position
+	collector.set_target(collector.position)
 	collector.set_state(AntParticle.State.idle)
 	collector_ants.append(collector)
 	GameState.collector_count = collector_ants.size()
@@ -1600,18 +1519,18 @@ func _update_warriors(delta: float) -> void:
 
 		if warrior.combat_target_id != 0:
 			warrior.combat_target_id = 0
-			_assign_warrior_patrol_target(warrior)
+			_assign_patrol_target(warrior)
 		elif warrior.is_at_target(ARRIVAL_TOLERANCE):
-			_assign_warrior_patrol_target(warrior)
+			_assign_patrol_target(warrior)
 		warrior.set_state(AntParticle.State.walking)
 		warrior.move_step(delta)
 
 
-func _assign_warrior_patrol_target(warrior: AntParticle) -> void:
-	var center := _nearest_queen_position(warrior.position)
+func _assign_patrol_target(ant: AntParticle) -> void:
+	var center := _nearest_queen_position(ant.position)
 	var angle := random.randf_range(0.0, TAU)
 	var radius := sqrt(random.randf()) * _patrol_radius()
-	warrior.set_target(center + Vector2.RIGHT.rotated(angle) * radius)
+	ant.set_target(center + Vector2.RIGHT.rotated(angle) * radius)
 
 
 func _inside_any_patrol_range(point: Vector2) -> bool:
@@ -1671,7 +1590,6 @@ func _spread_queens_for_patrol_radius() -> void:
 		if queen.position.distance_to(new_anchor) > ARRIVAL_TOLERANCE:
 			queen.set_target(new_anchor)
 			queen.set_state(AntParticle.State.walking)
-	_refresh_patrol_boundary()
 
 
 func _queen_adjacent_spawn_position(destination: Vector2) -> Vector2:
@@ -1703,8 +1621,7 @@ func _update_farmers(delta: float) -> void:
 					farmer.forage_state = "waiting_farm"
 					farmer.set_state(AntParticle.State.idle)
 			else:
-				farmer.set_state(AntParticle.State.idle)
-				farmer.set_target(farmer.position)
+				_roam_while_idle(farmer, delta)
 			continue
 		farmer.farm_source = null
 		if farmer.forage_state != "planting":
@@ -1775,8 +1692,7 @@ func _update_collectors(delta: float) -> void:
 			target = _nearest_unclaimed_protein_target(collector)
 			collector.food_source = target
 		if not is_instance_valid(target):
-			collector.set_state(AntParticle.State.idle)
-			collector.set_target(collector.position)
+			_roam_while_idle(collector, delta)
 			continue
 		collector.set_state(AntParticle.State.walking)
 		var target_position := to_local(target.global_position)
@@ -1827,8 +1743,16 @@ func _schedule_intruder() -> void:
 	worm_spawn_remaining = random.randf_range(12.0, 20.0)
 
 
-func _intruder_max_health(texture: Texture2D) -> int:
-	if texture == WORM_TEXTURE:
+func _update_intruder_skins(skin_id: String) -> void:
+	var skins: Dictionary = INTRUDER_SKINS.get(skin_id, INTRUDER_SKINS["grass"])
+	for intruder in intruders:
+		var sprite := intruder["sprite"] as Sprite2D
+		if is_instance_valid(sprite):
+			sprite.texture = skins[intruder["species"]]
+
+
+func _intruder_max_health(species: String) -> int:
+	if species == "worm":
 		return WORM_HEALTH
 	return INTRUDER_HEALTH_PER_QUEEN * maxi(queen_ants.size(), 1)
 
@@ -1880,13 +1804,12 @@ func _update_worm_spawn(delta: float) -> void:
 					queen_ants.erase(queen)
 					queen.queue_free()
 					GameState.queen_count = queen_ants.size()
-					_refresh_patrol_boundary()
 					GameState.economy_changed.emit()
 					save_colony()
 			intruder["queen_attack_cooldown"] = damage_cooldown
 			break
 		var sprite := intruder.get("sprite") as Sprite2D
-		if is_instance_valid(sprite) and sprite.texture == WORM_TEXTURE:
+		if is_instance_valid(sprite) and intruder["species"] == "worm":
 			var flip_remaining := float(intruder.get("flip_remaining", 0.0)) - delta
 			if flip_remaining <= 0.0:
 				sprite.flip_h = not sprite.flip_h
@@ -1905,8 +1828,8 @@ func _update_worm_spawn(delta: float) -> void:
 	if intruders.size() >= max_intruders:
 		return
 
-	var intruder_textures: Array[Texture2D] = [BEETLE_TEXTURE, LADYBUG_TEXTURE, WORM_TEXTURE]
-	var intruder_texture: Texture2D = intruder_textures[random.randi_range(0, intruder_textures.size() - 1)]
+	var species: String = INTRUDER_SPECIES[random.randi_range(0, INTRUDER_SPECIES.size() - 1)]
+	var intruder_texture: Texture2D = INTRUDER_SKINS[GameState.background_skin][species]
 	var intruder_node := Node2D.new()
 	intruder_node.name = "Intruder"
 	var intruder_sprite := Sprite2D.new()
@@ -1934,8 +1857,9 @@ func _update_worm_spawn(delta: float) -> void:
 	intruders.append({
 		"node": intruder_node,
 		"sprite": intruder_sprite,
-		"health": _intruder_max_health(intruder_texture),
-	"queen_attack_cooldown": 0.0,
+		"species": species,
+		"health": _intruder_max_health(species),
+		"queen_attack_cooldown": 0.0,
 		"flip_remaining": random.randf_range(WORM_FLIP_INTERVAL_MIN, WORM_FLIP_INTERVAL_MAX),
 		"direction": travel_direction,
 		"exit_position": exit_position,
@@ -1995,7 +1919,7 @@ func purchase_collector() -> bool:
 	return true
 
 
-func save_colony() -> void:
+func save_colony() -> bool:
 	var queen_health: Array[int] = []
 	var warrior_health: Array[int] = []
 	var collector_carries: Array[int] = []
@@ -2030,7 +1954,7 @@ func save_colony() -> void:
 		"danger_routes": _serialize_scent_field(danger_route_trails),
 		"exploration": _serialize_scent_field(exploration_visits),
 	}
-	GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), collector_ants.size(), collector_carries, warrior_health, food_source_states, ant_positions, scent_fields, queen_health, farm_states)
+	return GameState.save_game(queen_ants.size(), worker_ants.size(), warrior_ants.size(), farmer_ants.size(), collector_ants.size(), collector_carries, warrior_health, food_source_states, ant_positions, scent_fields, queen_health, farm_states)
 
 
 func _serialize_ant_positions(ants: Array[AntParticle]) -> Array:
@@ -2084,6 +2008,13 @@ func _restore_scent_fields(saved_fields: Dictionary) -> void:
 				var strength := clampf(float(entry[2]), 0.0, 8.0)
 				if strength >= 0.02:
 					field[Vector2i(int(entry[0]), int(entry[1]))] = strength
+
+
+func _roam_while_idle(ant: AntParticle, delta: float) -> void:
+	if ant.state != AntParticle.State.idle or ant.is_at_target(ARRIVAL_TOLERANCE):
+		ant.set_state(AntParticle.State.idle)
+		_assign_patrol_target(ant)
+	ant.move_step(delta)
 
 
 func _assign_idle_target(ant: AntParticle) -> void:
@@ -2333,7 +2264,6 @@ func _purchase_incremental_upgrade(upgrade: String) -> bool:
 			queen.set_state(AntParticle.State.walking)
 			GameState.inc1_queen_level = queen_ants.size() - 1
 			GameState.queen_count = queen_ants.size()
-			_refresh_patrol_boundary()
 			_split_largest_worker_group()
 		"food_source_amount":
 			GameState.inc1_source_amount_level += 1

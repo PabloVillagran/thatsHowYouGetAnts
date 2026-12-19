@@ -32,9 +32,6 @@
     <!-- queen head -->
     <path d="M210 186c0-40 20-65 46-65s46 25 46 65c0 30-20 52-46 52s-46-22-46-52Z" fill="#a84e2d"/>
     <path d="M218 151c9-18 22-27 38-27 17 0 31 9 39 27" fill="none" stroke="#e49a60" stroke-width="8"/>
-    <!-- eyes -->
-    <ellipse cx="235" cy="184" rx="7" ry="10" fill="#f4dda8" stroke="none"/>
-    <ellipse cx="277" cy="184" rx="7" ry="10" fill="#f4dda8" stroke="none"/>
     <!-- crown -->
     <path d="m224 126 4-30 21 18 8-34 10 34 21-18 4 30" fill="#e6bd73" stroke="#3b241d" stroke-width="8"/>
   </g>

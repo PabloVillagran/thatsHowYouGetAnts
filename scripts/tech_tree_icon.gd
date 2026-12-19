@@ -2,6 +2,7 @@ extends Control
 
 var icon_kind: String = "worker"
 
+const MUSHROOM_ICON := preload("res://assets/Food/MushroomIcon.png")
 const INK := Color("#49351f")
 const GOLD := Color("#f3d88f")
 const LEAF := Color("#a5b95c")
@@ -85,14 +86,7 @@ func _draw_basket() -> void:
 
 
 func _draw_mushroom() -> void:
-	draw_rect(Rect2(-4, -1, 8, 17), PALE)
-	var cap := PackedVector2Array([
-		Vector2(-16, 1), Vector2(-14, -5), Vector2(-9, -11), Vector2(-3, -14),
-		Vector2(4, -14), Vector2(11, -10), Vector2(15, -4), Vector2(16, 1),
-	])
-	draw_colored_polygon(cap, Color("#bd7655"))
-	draw_circle(Vector2(-6, -5), 2.0, PALE)
-	draw_circle(Vector2(5, -8), 2.0, PALE)
+	draw_texture_rect(MUSHROOM_ICON, Rect2(-17, -17, 34, 34), false)
 
 
 func _draw_crate() -> void:

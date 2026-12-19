@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://chep5rfev6ong"]
 
-[ext_resource type="Texture2D" path="res://assets/GUI/FreeDemo.png" id="11_ui_atlas"]
 [ext_resource type="PackedScene" uid="uid://bbpd0qixrry85" path="res://scenes/ant_source.tscn" id="1_3mqji"]
 [ext_resource type="Script" uid="uid://fbcat0ek4doo" path="res://scripts/game_camera.gd" id="2_camera"]
 [ext_resource type="Script" uid="uid://sy4c7g4uf4hc" path="res://scripts/food_amount_label.gd" id="3_food_label"]
@@ -15,50 +14,10 @@
 [ext_resource type="Script" path="res://scripts/skin_menu.gd" id="15_skin_menu"]
 [ext_resource type="Script" path="res://scripts/tech_tree_ui.gd" id="16_tech_tree"]
 
-[sub_resource type="AtlasTexture" id="GameButtonBrownAtlas"]
-atlas = ExtResource("11_ui_atlas")
-region = Rect2(138, 149, 57, 20)
-
-[sub_resource type="AtlasTexture" id="GameButtonGreenAtlas"]
-atlas = ExtResource("11_ui_atlas")
-region = Rect2(138, 182, 57, 20)
-
-[sub_resource type="AtlasTexture" id="GameButtonOchreAtlas"]
-atlas = ExtResource("11_ui_atlas")
-region = Rect2(138, 215, 57, 20)
-
-[sub_resource type="StyleBoxTexture" id="GameButtonNormal"]
-texture = SubResource("GameButtonBrownAtlas")
-texture_margin_left = 8.0
-texture_margin_top = 7.0
-texture_margin_right = 8.0
-texture_margin_bottom = 7.0
-
-[sub_resource type="StyleBoxTexture" id="GameButtonHover"]
-texture = SubResource("GameButtonGreenAtlas")
-texture_margin_left = 8.0
-texture_margin_top = 7.0
-texture_margin_right = 8.0
-texture_margin_bottom = 7.0
-
-[sub_resource type="StyleBoxTexture" id="GameButtonPressed"]
-texture = SubResource("GameButtonOchreAtlas")
-texture_margin_left = 8.0
-texture_margin_top = 7.0
-texture_margin_right = 8.0
-texture_margin_bottom = 7.0
-
-[sub_resource type="StyleBoxTexture" id="GameLabelPanel"]
-texture = SubResource("GameButtonBrownAtlas")
-texture_margin_left = 8.0
-texture_margin_top = 7.0
-texture_margin_right = 8.0
-texture_margin_bottom = 7.0
-
 [sub_resource type="ShaderMaterial" id="SoilBackgroundMaterial"]
 shader = ExtResource("13_soil_shader")
 shader_parameter/background_texture = ExtResource("12_grass")
-shader_parameter/texture_world_size = 125.4
+shader_parameter/texture_world_size = 128.0
 
 [node name="Node2D" type="Node2D" unique_id=1883920748]
 
@@ -98,13 +57,8 @@ offset_right = -12.0
 offset_bottom = 116.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("GameLabelPanel")
 
 [node name="FoodAmount" type="Label" parent="UI" unique_id=1707143307]
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_shadow_color = Color(0.12, 0.09, 0.05, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_left = 12.0
@@ -112,9 +66,6 @@ offset_top = 72.0
 offset_right = -12.0
 offset_bottom = 116.0
 grow_horizontal = 2
-theme_override_colors/font_shadow_color = Color(0.12, 0.09, 0.05, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 22
 text = "Food: 0  |  Proteins: 0"
 horizontal_alignment = 1
@@ -130,13 +81,8 @@ offset_right = -12.0
 offset_bottom = 154.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("GameLabelPanel")
 
 [node name="AntCounter" type="Label" parent="UI"]
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_shadow_color = Color(0.12, 0.09, 0.05, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_left = 12.0
@@ -144,14 +90,30 @@ offset_top = 114.0
 offset_right = -12.0
 offset_bottom = 154.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 24
-theme_override_colors/font_shadow_color = Color(0.12, 0.09, 0.05, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 20
 text = "Live ants: 0"
 horizontal_alignment = 1
-vertical_alignment = 1
+vertical_alignment = 0
 script = ExtResource("6_ant_counter")
+
+[node name="Milestone" type="ProgressBar" parent="UI/AntCounter"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -12.0
+offset_right = -18.0
+offset_bottom = -6.0
+mouse_filter = 2
+show_percentage = false
+
+[node name="Flash" type="ColorRect" parent="UI/AntCounter/Milestone"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0)
 
 [node name="PurchaseScroll" type="ScrollContainer" parent="UI"]
 anchor_left = 0.0
@@ -182,11 +144,6 @@ custom_minimum_size = Vector2(0, 56)
 size_flags_horizontal = 3
 layout_mode = 2
 text = "Buy Worker"
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 script = ExtResource("4_economy_button")
 
@@ -198,11 +155,6 @@ text = "Buy Queen"
 script = ExtResource("4_economy_button")
 purchase_kind = "queen"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="UpgradeList" type="VBoxContainer" parent="UI/PurchaseScroll/PurchaseMenu"]
@@ -219,11 +171,6 @@ text = "Ant Carry Capacity"
 script = ExtResource("4_economy_button")
 purchase_kind = "carry_capacity"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="AntSpeedButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList" unique_id=1602166446]
@@ -234,11 +181,6 @@ text = "Ant Speed"
 script = ExtResource("4_economy_button")
 purchase_kind = "speed"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="FoodSourceSizeButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -249,11 +191,6 @@ text = "Food Source Size"
 script = ExtResource("4_economy_button")
 purchase_kind = "food_source_size"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="FoodSourceAmountButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -264,11 +201,6 @@ text = "Food Source Amount"
 script = ExtResource("4_economy_button")
 purchase_kind = "food_source_amount"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="GatheringTimeButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -279,11 +211,6 @@ text = "Worker Gathering Time"
 script = ExtResource("4_economy_button")
 purchase_kind = "gathering_time"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="BuyWarriorButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
@@ -293,11 +220,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "warrior"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="BuyCollectorButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
@@ -307,11 +229,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "collector"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="BuyFarmerButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UnitList"]
@@ -321,11 +238,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "farmer"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="FarmYieldButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -335,11 +247,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "farm_yield"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="CollectorSpeedButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -349,11 +256,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "collector_speed"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="WarriorDamageButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -363,11 +265,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "warrior_damage"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="WarriorEnduranceButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -377,11 +274,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "warrior_endurance"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="WarriorTrainingButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -391,11 +283,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "warrior_training"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="WarriorPatrolRadiusButton" type="Button" parent="UI/PurchaseScroll/PurchaseMenu/UpgradeList"]
@@ -405,11 +292,6 @@ layout_mode = 2
 script = ExtResource("4_economy_button")
 purchase_kind = "warrior_patrol_radius"
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="PurchaseListToggle" type="Button" parent="UI"]
@@ -423,11 +305,6 @@ offset_right = 0.0
 offset_bottom = -242.0
 grow_horizontal = 2
 text = "upgrades"
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 script = ExtResource("10_purchase_toggle")
 
@@ -437,16 +314,10 @@ offset_left = 12.0
 offset_top = 16.0
 offset_right = 170.0
 offset_bottom = 64.0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
 modulate = Color(1.12, 1.12, 1.12, 1)
 text = "Recenter Colony"
 script = ExtResource("8_recenter_button")
 
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 
 [node name="MainMenuButton" type="Button" parent="UI"]
@@ -459,11 +330,6 @@ offset_right = -12.0
 offset_bottom = 64.0
 grow_horizontal = 0
 text = "Main Menu"
-theme_override_colors/font_color = Color(0.98, 0.91, 0.69, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 0.82, 1)
-theme_override_styles/normal = SubResource("GameButtonNormal")
-theme_override_styles/hover = SubResource("GameButtonHover")
-theme_override_styles/pressed = SubResource("GameButtonPressed")
 texture_filter = 1
 modulate = Color(1.12, 1.12, 1.12, 1)
 script = ExtResource("7_menu_button")

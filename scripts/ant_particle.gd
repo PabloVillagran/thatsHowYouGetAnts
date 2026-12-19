@@ -15,12 +15,13 @@ enum State {
 	gathering,
 }
 
+const ProteinSprite := preload("res://scripts/protein_sprite.gd")
 const QUEEN_TEXTURE: Texture2D = preload("res://assets/Ants/Queen.png")
 const WORKER_TEXTURE: Texture2D = preload("res://assets/Ants/Worker.png")
 const WARRIOR_TEXTURE: Texture2D = preload("res://assets/Ants/Warrior.png")
-const STANDARD_BROWN_SHADER: Shader = preload("res://shaders/ant_standard_brown.gdshader")
+const FARMER_TEXTURE: Texture2D = preload("res://assets/Ants/Farmer.png")
+const COLLECTOR_TEXTURE: Texture2D = preload("res://assets/Ants/Collector.png")
 const ANT_DISPLAY_SCALE: float = 2.0
-static var _role_texture_cache: Dictionary = {}
 
 @export var ant_type: AntType = AntType.WORKER
 @export var move_speed: float = 28.0
@@ -40,7 +41,22 @@ var delivery_glow: float = 0.0:
 	set(value):
 		delivery_glow = clampf(value, 0.0, 1.0)
 		_apply_food_carrying_visual()
-var carried_proteins: int = 0
+var protein_cargo: Sprite2D
+var carried_proteins: int = 0:
+	set(amount):
+		carried_proteins = amount
+		if amount <= 0:
+			if protein_cargo != null:
+				protein_cargo.hide()
+			return
+		# Collectors pick up one unit per drop or a whole farm yield (2+).
+		# Saved collectors also store this amount.
+		if protein_cargo == null:
+			protein_cargo = ProteinSprite.new(amount > 1, 6.0)
+			protein_cargo.position = Vector2(0, -7)
+			add_child(protein_cargo)
+		protein_cargo.texture = ProteinSprite.SPORES if amount > 1 else ProteinSprite.PASTE
+		protein_cargo.show()
 var farm_source: Node2D
 var is_returning_food: bool = false
 var food_gather_remaining: float = 0.0
@@ -112,10 +128,10 @@ func apply_type_appearance() -> void:
 			ant_texture = WARRIOR_TEXTURE
 			display_size = Vector2(4.0, 8.0)
 		AntType.FARMER:
-			ant_texture = _role_texture(AntType.FARMER)
+			ant_texture = FARMER_TEXTURE
 			display_size = Vector2(3.5, 6.0)
 		AntType.COLLECTOR:
-			ant_texture = _role_texture(AntType.COLLECTOR)
+			ant_texture = COLLECTOR_TEXTURE
 			display_size = Vector2(3.4, 6.2)
 	standard_base_modulate = Color.WHITE
 	ant_sprite.modulate = standard_base_modulate
@@ -127,9 +143,7 @@ func apply_type_appearance() -> void:
 		return
 	ant_sprite.visible = true
 	ant_sprite.texture = ant_texture
-	var brown_material := ShaderMaterial.new()
-	brown_material.shader = STANDARD_BROWN_SHADER
-	ant_sprite.material = brown_material
+	ant_sprite.material = null
 	ant_sprite.centered = true
 	ant_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ant_sprite.scale = Vector2(display_size.x / ant_texture.get_width(), display_size.y / ant_texture.get_height()) * ANT_DISPLAY_SCALE
@@ -199,53 +213,6 @@ func _build_role_mark() -> void:
 		mark.polygon = PackedVector2Array([Vector2(-1.0, -0.6), Vector2(1.0, -0.6), Vector2(1.0, 0.6), Vector2(-1.0, 0.6)])
 		mark.position = Vector2(0, 1.0)
 	add_child(mark)
-
-
-static func _role_texture(role: AntType) -> Texture2D:
-	if _role_texture_cache.has(role):
-		return _role_texture_cache[role] as Texture2D
-	var image := Image.create(24, 36, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0, 0, 0, 0))
-	var body_color := Color("#638a43") if role == AntType.FARMER else Color("#5867ad")
-	var dark_color := Color("#354f2a") if role == AntType.FARMER else Color("#303956")
-	var accent_color := Color("#b3c97a") if role == AntType.FARMER else Color("#c8b7ee")
-	# Pixel stepped antennae, six legs, and an outlined three-part body.
-	for index in range(4):
-		_paint_pixel(image, 8 - index, 4 - index, dark_color)
-		_paint_pixel(image, 15 + index, 4 - index, dark_color)
-	for y in [13, 18, 23]:
-		_paint_block(image, 3, y, 5, 1, dark_color)
-		_paint_block(image, 16, y, 5, 1, dark_color)
-	_paint_block(image, 8, 4, 8, 8, dark_color)
-	_paint_block(image, 9, 5, 6, 6, body_color)
-	_paint_pixel(image, 10, 8, accent_color)
-	_paint_pixel(image, 13, 8, accent_color)
-	_paint_block(image, 9, 12, 6, 7, dark_color)
-	_paint_block(image, 10, 13, 4, 5, body_color)
-	if role == AntType.FARMER:
-		_paint_block(image, 5, 18, 14, 14, dark_color)
-		_paint_block(image, 6, 19, 12, 12, body_color)
-		_paint_block(image, 10, 22, 4, 2, accent_color)
-		_paint_pixel(image, 12, 21, accent_color)
-	else:
-		_paint_block(image, 6, 19, 12, 13, dark_color)
-		_paint_block(image, 7, 20, 10, 11, body_color)
-		_paint_block(image, 8, 23, 8, 2, accent_color)
-		_paint_block(image, 9, 27, 6, 2, accent_color)
-	var texture := ImageTexture.create_from_image(image)
-	_role_texture_cache[role] = texture
-	return texture
-
-
-static func _paint_block(image: Image, x: int, y: int, width: int, height: int, color_value: Color) -> void:
-	for pixel_y in range(y, y + height):
-		for pixel_x in range(x, x + width):
-			_paint_pixel(image, pixel_x, pixel_y, color_value)
-
-
-static func _paint_pixel(image: Image, x: int, y: int, color_value: Color) -> void:
-	if x >= 0 and x < image.get_width() and y >= 0 and y < image.get_height():
-		image.set_pixel(x, y, color_value)
 
 
 func _clear_health_legs() -> void:

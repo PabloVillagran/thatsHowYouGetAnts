@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ldlw22ectncb"
-path="res://.godot/imported/Bee.jpg-b106df9c9a5f09673ccc0513306ee181.ctex"
+uid="uid://dfgalxi5b4w4x"
+path="res://.godot/imported/BeetleSoil.png-92e70f1157558f06897404fa28f9c591.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/Powerups/Bee.jpg"
-dest_files=["res://.godot/imported/Bee.jpg-b106df9c9a5f09673ccc0513306ee181.ctex"]
+source_file="res://assets/Intruders/BeetleSoil.png"
+dest_files=["res://.godot/imported/BeetleSoil.png-92e70f1157558f06897404fa28f9c591.ctex"]
 
 [params]
 

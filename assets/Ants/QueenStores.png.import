@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://e3ph7eeoongk"
-path="res://.godot/imported/Bee.png-f3c13b0fa01e89c797a25013540e06d0.ctex"
+uid="uid://c0x6khfeptn1a"
+path="res://.godot/imported/QueenStores.png-e7e392c98288df43ec94b59caa5dae9e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/Powerups/Bee.png"
-dest_files=["res://.godot/imported/Bee.png-f3c13b0fa01e89c797a25013540e06d0.ctex"]
+source_file="res://assets/Ants/QueenStores.png"
+dest_files=["res://.godot/imported/QueenStores.png-e7e392c98288df43ec94b59caa5dae9e.ctex"]
 
 [params]
 

@@ -29,14 +29,13 @@ const NODE_DETAILS := {
 
 var panel: PanelContainer
 var tree_button: Button
+var upgrade_buttons: Array[Button] = []
+var shake_tween: Tween
 var detail_title: Label
 var detail_body: Label
 var confirmation_button: Button
 var selected_upgrade: Button
 var role_nodes: Dictionary = {}
-var button_style: StyleBox
-var hover_style: StyleBox
-var pressed_style: StyleBox
 
 
 func _ready() -> void:
@@ -46,11 +45,6 @@ func _ready() -> void:
 func _setup() -> void:
 	var purchase_menu: VBoxContainer = ui.get_node("PurchaseScroll/PurchaseMenu")
 	var upgrade_list: VBoxContainer = purchase_menu.get_node("UpgradeList")
-	var unit_list: VBoxContainer = purchase_menu.get_node("UnitList")
-	var sample_button: Button = unit_list.get_child(0) as Button
-	button_style = sample_button.get_theme_stylebox("normal").duplicate()
-	hover_style = sample_button.get_theme_stylebox("hover").duplicate()
-	pressed_style = sample_button.get_theme_stylebox("pressed").duplicate()
 
 	ui.get_node("PurchaseListToggle").hide()
 	ui.get_node("PurchaseScroll").offset_top = -242.0
@@ -66,10 +60,6 @@ func _setup() -> void:
 	tree_button.offset_right = -12.0
 	tree_button.offset_top = 160.0
 	tree_button.offset_bottom = 208.0
-	tree_button.add_theme_stylebox_override("normal", button_style)
-	tree_button.add_theme_stylebox_override("hover", hover_style)
-	tree_button.add_theme_stylebox_override("pressed", pressed_style)
-	tree_button.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	tree_button.pressed.connect(_toggle_tree)
 	ui.add_child(tree_button)
 
@@ -79,7 +69,6 @@ func _setup() -> void:
 	panel.anchor_top = 0.20
 	panel.anchor_right = 0.94
 	panel.anchor_bottom = 0.78
-	panel.add_theme_stylebox_override("panel", button_style.duplicate())
 	panel.visible = false
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui.add_child(panel)
@@ -93,13 +82,9 @@ func _setup() -> void:
 	title.text = "TECH TREE"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 23)
-	title.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	header.add_child(title)
 	var close_button := Button.new()
 	close_button.text = "Close"
-	close_button.add_theme_stylebox_override("normal", button_style.duplicate())
-	close_button.add_theme_stylebox_override("hover", hover_style.duplicate())
-	close_button.add_theme_stylebox_override("pressed", pressed_style.duplicate())
 	close_button.pressed.connect(_toggle_tree)
 	header.add_child(close_button)
 
@@ -118,6 +103,7 @@ func _setup() -> void:
 		var button := child as Button
 		if button != null:
 			buttons_by_kind[button.purchase_kind] = button
+			upgrade_buttons.append(button)
 			_configure_upgrade_button(button, button.purchase_kind)
 	var ant_source = get_tree().current_scene.get_node("AntSource")
 
@@ -129,7 +115,6 @@ func _setup() -> void:
 		var branch_title := Label.new()
 		branch_title.text = branch_name
 		branch_title.add_theme_font_size_override("font_size", 18)
-		branch_title.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 		branch.add_child(branch_title)
 		if branch_name == "Colony Upgrades":
 			_add_dependency_row(branch, ["ant_worker"], "carry_capacity", "10 workers", buttons_by_kind, upgrade_list)
@@ -149,6 +134,12 @@ func _setup() -> void:
 	GameState.economy_changed.connect(_refresh_confirmation)
 	GameState.food_changed.connect(_refresh_confirmation)
 	GameState.proteins_changed.connect(_refresh_confirmation)
+	GameState.economy_changed.connect(_refresh_upgrade_hint)
+	GameState.food_changed.connect(_refresh_upgrade_hint)
+	GameState.proteins_changed.connect(_refresh_upgrade_hint)
+	ant_source.worker_count_changed.connect(_refresh_upgrade_hint)
+	panel.visibility_changed.connect(_refresh_upgrade_hint)
+	_refresh_upgrade_hint()
 
 
 func _build_ant_path(content: VBoxContainer) -> void:
@@ -158,7 +149,6 @@ func _build_ant_path(content: VBoxContainer) -> void:
 	var heading := Label.new()
 	heading.text = "Ant Path"
 	heading.add_theme_font_size_override("font_size", 18)
-	heading.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	section.add_child(heading)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -206,13 +196,11 @@ func _make_arrow(symbol: String, requirement: String) -> VBoxContainer:
 	glyph.text = symbol
 	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyph.add_theme_font_size_override("font_size", 23)
-	glyph.add_theme_color_override("font_color", Color(0.96, 0.78, 0.40, 1))
 	arrow.add_child(glyph)
 	var caption := Label.new()
 	caption.text = requirement
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_font_size_override("font_size", 9)
-	caption.add_theme_color_override("font_color", Color(0.89, 0.79, 0.60, 1))
 	arrow.add_child(caption)
 	return arrow
 
@@ -243,7 +231,6 @@ func _add_dependency_row(parent: VBoxContainer, source_kinds: Array, target_kind
 		if index > 0:
 			var plus := Label.new()
 			plus.text = "+"
-			plus.add_theme_color_override("font_color", Color(0.96, 0.78, 0.40, 1))
 			path.add_child(plus)
 		path.add_child(_make_prerequisite_icon(source_kinds[index]))
 	path.add_child(_make_arrow("→", ""))
@@ -252,7 +239,6 @@ func _add_dependency_row(parent: VBoxContainer, source_kinds: Array, target_kind
 	caption.text = requirement
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.add_theme_font_size_override("font_size", 11)
-	caption.add_theme_color_override("font_color", Color(0.89, 0.79, 0.60, 1))
 	row.add_child(caption)
 
 
@@ -260,7 +246,6 @@ func _make_prerequisite_icon(kind: String) -> Control:
 	var holder := PanelContainer.new()
 	holder.custom_minimum_size = Vector2(58, 58)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_theme_stylebox_override("panel", button_style.duplicate())
 	var icon = TechTreeIcon.new()
 	icon.icon_kind = kind
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -273,10 +258,6 @@ func _configure_upgrade_button(button: Button, kind: String) -> void:
 	button.icon_only = true
 	button.custom_minimum_size = Vector2(76, 76)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	button.add_theme_stylebox_override("normal", button_style.duplicate())
-	button.add_theme_stylebox_override("hover", hover_style.duplicate())
-	button.add_theme_stylebox_override("pressed", pressed_style.duplicate())
-	button.add_theme_stylebox_override("disabled", button_style.duplicate())
 	_add_icon(button, kind)
 	button.mouse_entered.connect(_show_description.bind(kind, button))
 	button.focus_entered.connect(_show_description.bind(kind, button))
@@ -293,10 +274,6 @@ func _create_icon_button(kind: String) -> Button:
 	var node := Button.new()
 	node.custom_minimum_size = Vector2(76, 76)
 	node.focus_mode = Control.FOCUS_ALL
-	node.add_theme_stylebox_override("normal", button_style.duplicate())
-	node.add_theme_stylebox_override("hover", hover_style.duplicate())
-	node.add_theme_stylebox_override("pressed", pressed_style.duplicate())
-	node.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	_add_icon(node, kind)
 	return node
 
@@ -316,7 +293,6 @@ func _add_icon(node: Button, kind: String) -> void:
 func _build_description(layout: VBoxContainer) -> void:
 	var details := PanelContainer.new()
 	details.custom_minimum_size = Vector2(0, 112)
-	details.add_theme_stylebox_override("panel", button_style.duplicate())
 	layout.add_child(details)
 	var detail_layout := VBoxContainer.new()
 	detail_layout.add_theme_constant_override("separation", 3)
@@ -324,21 +300,15 @@ func _build_description(layout: VBoxContainer) -> void:
 	detail_title = Label.new()
 	detail_title.text = "Select a node"
 	detail_title.add_theme_font_size_override("font_size", 18)
-	detail_title.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	detail_layout.add_child(detail_title)
 	detail_body = Label.new()
 	detail_body.text = "Hover over an icon to read what it does and how to unlock it."
 	detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail_body.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	detail_layout.add_child(detail_body)
 	confirmation_button = Button.new()
 	confirmation_button.text = "Confirm Purchase"
 	confirmation_button.custom_minimum_size = Vector2(0, 44)
 	confirmation_button.disabled = true
-	confirmation_button.add_theme_stylebox_override("normal", button_style.duplicate())
-	confirmation_button.add_theme_stylebox_override("hover", hover_style.duplicate())
-	confirmation_button.add_theme_stylebox_override("pressed", pressed_style.duplicate())
-	confirmation_button.add_theme_color_override("font_color", Color(0.98, 0.91, 0.69, 1))
 	confirmation_button.pressed.connect(_confirm_selected_upgrade)
 	detail_layout.add_child(confirmation_button)
 
@@ -377,6 +347,22 @@ func _refresh_confirmation(_unused: int = 0) -> void:
 	if not is_instance_valid(confirmation_button):
 		return
 	confirmation_button.disabled = selected_upgrade == null or not is_instance_valid(selected_upgrade) or not selected_upgrade.can_purchase_from_tech_tree()
+
+
+func _refresh_upgrade_hint(_unused: int = 0) -> void:
+	if not panel.visible and upgrade_buttons.any(func(button: Button) -> bool: return button.can_purchase_from_tech_tree()):
+		if shake_tween != null:
+			return
+		tree_button.pivot_offset = tree_button.size * 0.5
+		shake_tween = tree_button.create_tween().set_loops()
+		shake_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		for angle in [-4.0, 4.0, -3.0, 2.0, 0.0]:
+			shake_tween.tween_property(tree_button, "rotation_degrees", angle, 0.07)
+		shake_tween.tween_interval(2.65)
+	elif shake_tween != null:
+		shake_tween.kill()
+		shake_tween = null
+		tree_button.rotation = 0.0
 
 
 func _toggle_tree() -> void:

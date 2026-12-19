@@ -1,13 +1,6 @@
 extends Control
 
-const UI_ATLAS: Texture2D = preload("res://assets/GUI/FreeDemo.png")
 const WORKER_TEXTURE: Texture2D = preload("res://assets/Ants/Worker.png")
-const BACKGROUND_TEXTURES := {
-	"grass": preload("res://assets/Backgrounds/Grass.png"),
-	"beach": preload("res://assets/Backgrounds/BeachSand.png"),
-	"void": preload("res://assets/Backgrounds/Void.png"),
-	"soil": preload("res://assets/Backgrounds/ColonySoil.png"),
-}
 
 var skin_id: String = "standard":
 	set(value):
@@ -21,11 +14,11 @@ var preview_type: String = "ants":
 
 func _draw() -> void:
 	if preview_type == "backgrounds":
-		var background: Texture2D = BACKGROUND_TEXTURES.get(skin_id, BACKGROUND_TEXTURES["grass"])
+		var background: Texture2D = GameState.get_background_skin_texture(skin_id)
 		draw_texture_rect(background, Rect2(Vector2.ZERO, size), false)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.98, 0.91, 0.69, 0.75), false, 1.0)
 		return
-	draw_texture_rect_region(UI_ATLAS, Rect2(Vector2.ZERO, size), Rect2(138, 149, 57, 20))
+	draw_style_box(get_theme_stylebox("normal", "Button"), Rect2(Vector2.ZERO, size))
 	if skin_id == "standard":
 		var ant_size := Vector2(17, 26)
 		draw_texture_rect(WORKER_TEXTURE, Rect2((size - ant_size) * 0.5, ant_size), false)

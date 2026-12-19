@@ -1,5 +1,6 @@
 extends Control
 
+const GuiSkins = preload("res://scripts/gui_skins.gd")
 @onready var _options_overlay: Control = $OptionsOverlay
 @onready var _music_slider: HSlider = $OptionsOverlay/OptionsPanel/MusicSlider
 @onready var _effects_slider: HSlider = $OptionsOverlay/OptionsPanel/EffectsSlider
@@ -9,6 +10,8 @@ extends Control
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	theme = GuiSkins.get_theme_for(GameState.gui_skin)
 	_update_background(GameState.background_skin)
 	GameState.background_skin_changed.connect(_update_background)
 	$CenterContainer/MenuArt/PlayButton.pressed.connect(_on_play_pressed)
